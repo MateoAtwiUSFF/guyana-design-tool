@@ -123,3 +123,118 @@ export const pointAlong = (w: Wall, offsetFt: number): Pt => {
   const t = offsetFt / len;
   return { x: w.a.x + (w.b.x - w.a.x) * t, y: w.a.y + (w.b.y - w.a.y) * t };
 };
+
+/** The story outline: its closed exterior loop, else its bounding box. */
+export const footprintPolygon = (story: Story): Pt[] | null => {
+  const poly = outlinePolygon(story);
+  if (poly) return poly;
+  const b = storyBounds(story);
+  return b
+    ? [
+        { x: b.minX, y: b.minY },
+        { x: b.maxX, y: b.minY },
+        { x: b.maxX, y: b.maxY },
+        { x: b.minX, y: b.maxY },
+      ]
+    : null;
+};
+
+export const pointInPolygon = (p: Pt, poly: ReadonlyArray<Pt>): boolean => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!, b = poly[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+};
+
+/** What lies beyond each side of an exposed rectangle. */
+export type ExposedSide = 'edge' | 'wall' | 'open';
+
+/**
+ * Part of a lower floor that the floor above does not cover: it needs its
+ * own roof or a deck. Sides: `edge` = the building edge, `wall` = against
+ * the floor above, `open` = more exposed area.
+ * minY side = "top" on the plan.
+ */
+export interface ExposedRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  sides: { top: ExposedSide; bottom: ExposedSide; left: ExposedSide; right: ExposedSide };
+}
+
+const uniqSorted = (vals: number[]) =>
+  [...new Set(vals.map((v) => Math.round(v * 100) / 100))].sort((a, b) => a - b);
+
+export const exposedRects = (lower: Story, upper: Story | undefined): ExposedRect[] => {
+  const L = footprintPolygon(lower);
+  const U = upper ? footprintPolygon(upper) : null;
+  if (!L || !U) return [];
+  const xs = uniqSorted([...L, ...U].map((p) => p.x));
+  const ys = uniqSorted([...L, ...U].map((p) => p.y));
+  const inside = (i: number, j: number) => {
+    const c = { x: (xs[i]! + xs[i + 1]!) / 2, y: (ys[j]! + ys[j + 1]!) / 2 };
+    return pointInPolygon(c, L) && !pointInPolygon(c, U);
+  };
+  // Merge cells into horizontal runs, then stack identical runs vertically.
+  const rects: { i0: number; i1: number; j0: number; j1: number }[] = [];
+  let open = new Map<string, { i0: number; i1: number; j0: number; j1: number }>();
+  for (let j = 0; j < ys.length - 1; j++) {
+    const next = new Map<string, { i0: number; i1: number; j0: number; j1: number }>();
+    for (let i = 0; i < xs.length - 1; i++) {
+      if (!inside(i, j)) continue;
+      const i0 = i;
+      while (i + 1 < xs.length - 1 && inside(i + 1, j)) i++;
+      const key = `${i0}-${i}`;
+      const prev = open.get(key);
+      if (prev) {
+        prev.j1 = j;
+        next.set(key, prev);
+      } else {
+        const r = { i0, i1: i, j0: j, j1: j };
+        rects.push(r);
+        next.set(key, r);
+      }
+    }
+    open = next;
+  }
+  const classify = (p: Pt): ExposedSide =>
+    pointInPolygon(p, U) ? 'wall' : pointInPolygon(p, L) ? 'open' : 'edge';
+  const d = 0.05;
+  return rects
+    .map((r) => {
+      const x = xs[r.i0]!, y = ys[r.j0]!;
+      const w = xs[r.i1 + 1]! - x, h = ys[r.j1 + 1]! - y;
+      return {
+        x, y, w, h,
+        sides: {
+          top: classify({ x: x + w / 2, y: y - d }),
+          bottom: classify({ x: x + w / 2, y: y + h + d }),
+          left: classify({ x: x - d, y: y + h / 2 }),
+          right: classify({ x: x + w + d, y: y + h / 2 }),
+        },
+      };
+    })
+    .filter((r) => r.w > 0.5 && r.h > 0.5);
+};
+
+/** For a lean-to roof: the side against the floor above (the high side). */
+export const shedHighSide = (r: ExposedRect): keyof ExposedRect['sides'] | null => {
+  const walls = (Object.keys(r.sides) as (keyof ExposedRect['sides'])[]).filter((k) => r.sides[k] === 'wall');
+  if (!walls.length) return null;
+  const len = (k: string) => (k === 'top' || k === 'bottom' ? r.w : r.h);
+  return walls.sort((a, b) => len(b) - len(a))[0]!;
+};
+
+/** Depth of a lean-to: the side perpendicular to its high side. */
+export const shedDepth = (r: ExposedRect, high: keyof ExposedRect['sides']): number =>
+  high === 'top' || high === 'bottom' ? r.h : r.w;
+
+/** Lengths of a rectangle's sides that sit on the building edge (railing, overhang). */
+export const edgeLength = (r: ExposedRect): number =>
+  (r.sides.top === 'edge' ? r.w : 0) +
+  (r.sides.bottom === 'edge' ? r.w : 0) +
+  (r.sides.left === 'edge' ? r.h : 0) +
+  (r.sides.right === 'edge' ? r.h : 0);

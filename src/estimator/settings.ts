@@ -128,6 +128,16 @@ export interface Settings {
     roofAreaIncludesOverhang: boolean;
   };
 
+  /** Decks on a lower floor where the floor above is smaller. */
+  decks: {
+    /** Waterproofing and walking surface (e.g. membrane + tile), per sq ft. */
+    surfaceMaterialUsdPerSqft: number;
+    surfaceLaborUsdPerSqft: number;
+    /** Railing along the open edges, per linear foot. */
+    railingMaterialUsdPerLft: number;
+    railingLaborUsdPerLft: number;
+  };
+
   foundation: {
     slabMaterialUsdPerSqft: number;
     slabLaborUsdPerSqft: number;
@@ -280,6 +290,14 @@ export const DEFAULT_SETTINGS: Settings = {
     ],
     trussInstallLaborPct: 0,
     roofAreaIncludesOverhang: true,
+  },
+
+  // Placeholder starting values (no Guyana data yet): set on the admin page.
+  decks: {
+    surfaceMaterialUsdPerSqft: 4,
+    surfaceLaborUsdPerSqft: 3,
+    railingMaterialUsdPerLft: 30,
+    railingLaborUsdPerLft: 12,
   },
 
   // Starting values from Guyana research (Nov 2026, see docs/cost-research.md).

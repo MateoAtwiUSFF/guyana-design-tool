@@ -66,3 +66,81 @@ export const pitchedRoof = (b: Bounds, roof: RoofDesign, topY: number): RoofMesh
     gables: [],
   };
 };
+
+/**
+ * Gives a roof surface thickness: the given triangles are the underside
+ * (soffit); a copy `th` higher is the top, and the open edges get fascia.
+ */
+export const thicken = (tris: V3[][], th: number): { top: V3[][]; under: V3[][]; edges: V3[][] } => {
+  const up = (p: V3): V3 => [p[0], p[1] + th, p[2]];
+  const key = (p: V3) => p.map((v) => v.toFixed(3)).join(',');
+  const count = new Map<string, { a: V3; b: V3; n: number }>();
+  for (const t of tris) {
+    for (let i = 0; i < 3; i++) {
+      const a = t[i]!, b = t[(i + 1) % 3]!;
+      const k = [key(a), key(b)].sort().join('|');
+      const e = count.get(k);
+      if (e) e.n++;
+      else count.set(k, { a, b, n: 1 });
+    }
+  }
+  const edges: V3[][] = [];
+  for (const { a, b, n } of count.values()) {
+    if (n === 1) edges.push(...quad(a, b, up(b), up(a)));
+  }
+  return {
+    top: tris.map((t) => t.map(up)),
+    under: tris.map((t) => [t[0]!, t[2]!, t[1]!]),
+    edges,
+  };
+};
+
+export type RectSide = 'top' | 'bottom' | 'left' | 'right';
+
+/**
+ * A lean-to over a plan rectangle, high against `high` and sloping down to
+ * the opposite side. `baseY` is the height of the low wall top; overhang is
+ * added on the sides listed in `overhangSides`.
+ */
+export const shedRoof = (
+  r: { x: number; y: number; w: number; h: number },
+  high: RectSide,
+  pitch: number,
+  baseY: number,
+  overhang: number,
+  overhangSides: RectSide[],
+): RoofMesh => {
+  const s = pitch / 12;
+  const ext = (side: RectSide) => (overhangSides.includes(side) ? overhang : 0);
+  // Local frame: u along the high side, v away from it (0 = high side).
+  const alongX = high === 'top' || high === 'bottom';
+  const depth = alongX ? r.h : r.w;
+  const uMin = (alongX ? r.x : r.y) - ext(alongX ? 'left' : 'top');
+  const uMax = (alongX ? r.x + r.w : r.y + r.h) + ext(alongX ? 'right' : 'bottom');
+  const low: RectSide = high === 'top' ? 'bottom' : high === 'bottom' ? 'top' : high === 'left' ? 'right' : 'left';
+  const vEnd = depth + ext(low);
+  const highY = baseY + depth * s;
+  const yAt = (v: number) => highY - v * s;
+  const P = (u: number, v: number): V3 => {
+    const y = yAt(v);
+    if (high === 'top') return [u, y, r.y + v];
+    if (high === 'bottom') return [u, y, r.y + r.h - v];
+    if (high === 'left') return [r.x + v, y, u];
+    return [r.x + r.w - v, y, u];
+  };
+  const roof = quad(P(uMin, 0), P(uMax, 0), P(uMax, vEnd), P(uMin, vEnd));
+  // Close the triangle between the wall top and the roof on edge-side ends.
+  const gables: V3[][] = [];
+  const endSides: [RectSide, number][] = alongX
+    ? [['left', r.x], ['right', r.x + r.w]]
+    : [['top', r.y], ['bottom', r.y + r.h]];
+  for (const [side, u] of endSides) {
+    if (!overhangSides.includes(side)) continue;
+    const at = (v: number, y: number): V3 => {
+      const p = P(u, v);
+      return [p[0], y, p[2]];
+    };
+    gables.push([at(0, baseY), at(depth, baseY), at(0, highY)]);
+  }
+  return { roof, gables };
+};

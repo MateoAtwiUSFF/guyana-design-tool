@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newDesign, rectWalls, sampleDesign, emptyStory } from '../model/factory';
+import { exposedRects } from '../model/geometry';
 import type { Design, Wall } from '../model/types';
 import { estimate, floorSystemRate, trussRate } from './estimate';
 import { DEFAULT_SETTINGS as S, type Settings } from './settings';
@@ -161,5 +162,57 @@ describe('estimate', () => {
     const e = estimate(S, oneWall(10));
     const stud = e.parts.find((p) => p.code === '362S162-33')!;
     expect(stud.lft).toBeCloseTo(9 * 9 * (1 + S.framing.wastePct));
+  });
+});
+
+describe('lower roofs and decks', () => {
+  // 32 x 24 ground floor; upper floor covers only the north half (y 0..12).
+  const twoLevel = (kind: 'roof' | 'deck') => {
+    const d = newDesign(S);
+    d.stories = [
+      { ...emptyStory(), walls: rectWalls(0, 0, 32, 24), cover: { kind, pitch: 3 } },
+      { ...emptyStory(), walls: rectWalls(0, 0, 32, 12) },
+    ];
+    return d;
+  };
+
+  it('finds the uncovered part and which sides touch the upper floor', () => {
+    const d = twoLevel('roof');
+    const rects = exposedRects(d.stories[0]!, d.stories[1]!);
+    expect(rects).toHaveLength(1);
+    expect(rects[0]).toMatchObject({ x: 0, y: 12, w: 32, h: 12, sides: { top: 'wall', bottom: 'edge', left: 'edge', right: 'edge' } });
+  });
+
+  it('an L-shaped uncovered area splits into rectangles', () => {
+    const d = newDesign(S);
+    const lower = { ...emptyStory(), walls: rectWalls(0, 0, 30, 30) };
+    const upper = { ...emptyStory(), walls: rectWalls(0, 0, 15, 15) };
+    d.stories = [lower, upper];
+    const area = exposedRects(lower, upper).reduce((a, r) => a + r.w * r.h, 0);
+    expect(area).toBeCloseTo(900 - 225);
+  });
+
+  it('a deck is framed like a floor and gets a surface and railing', () => {
+    const e = estimate(S, twoLevel('deck'));
+    const framing = e.sections[0]!.lines.find((l) => l.id === 'deck-0')!;
+    expect(framing.materialUsd.toNumber()).toBeCloseTo(3 * 384); // 12 ft span -> joists
+    expect(framing.laborUsd.toNumber()).toBeCloseTo(3 * 384 * 0.8);
+    const rail = e.sections[2]!.lines.find((l) => l.id === 'deck-rail-0')!;
+    expect(rail.qty).toBe(56);
+  });
+
+  it('a lean-to roof uses trusses priced on its depth, with overhang at the edges', () => {
+    const e = estimate(S, twoLevel('roof'));
+    const roof = e.sections[0]!.lines.find((l) => l.id === 'lower-roof-0')!;
+    expect(roof.materialUsd.toNumber()).toBeCloseTo(8 * (384 + 1.5 * 56));
+  });
+
+  it('no lower roof when the upper floor covers the whole floor below', () => {
+    const e = estimate(S, (() => {
+      const d = newDesign(S);
+      d.stories = [{ ...emptyStory(), walls: rectWalls(0, 0, 30, 20) }, { ...emptyStory(), walls: rectWalls(0, 0, 30, 20) }];
+      return d;
+    })());
+    expect(e.sections[0]!.lines.some((l) => l.id.startsWith('lower-roof') || l.id.startsWith('deck'))).toBe(false);
   });
 });

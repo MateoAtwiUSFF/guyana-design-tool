@@ -230,6 +230,13 @@ export function AdminPage() {
             <Check label="Price roof trusses on plan area including overhang" value={settings.floorsAndRoofs.roofAreaIncludesOverhang} onChange={(v) => u((s) => { s.floorsAndRoofs.roofAreaIncludesOverhang = v; })} />
           </Card>
 
+          <Card title="Decks" note="Where an upper floor is smaller and the client picks a deck instead of a lower roof. Deck framing is priced like a floor.">
+            {n({ label: 'Deck surface material', kind: 'usd', value: settings.decks.surfaceMaterialUsdPerSqft, onChange: (v) => u((s) => { s.decks.surfaceMaterialUsdPerSqft = v; }), help: 'waterproofing + walking surface, per sq ft' })}
+            {n({ label: 'Deck surface labour', kind: 'usd', value: settings.decks.surfaceLaborUsdPerSqft, onChange: (v) => u((s) => { s.decks.surfaceLaborUsdPerSqft = v; }), help: 'per sq ft' })}
+            {n({ label: 'Railing material', kind: 'usd', value: settings.decks.railingMaterialUsdPerLft, onChange: (v) => u((s) => { s.decks.railingMaterialUsdPerLft = v; }), help: 'per linear foot' })}
+            {n({ label: 'Railing labour', kind: 'usd', value: settings.decks.railingLaborUsdPerLft, onChange: (v) => u((s) => { s.decks.railingLaborUsdPerLft = v; }), help: 'per linear foot' })}
+          </Card>
+
           <Card title="Foundation">
             {n({ label: 'Slab material', kind: 'usd', value: settings.foundation.slabMaterialUsdPerSqft, onChange: (v) => u((s) => { s.foundation.slabMaterialUsdPerSqft = v; }), help: 'per sq ft' })}
             {n({ label: 'Slab labour', kind: 'usd', value: settings.foundation.slabLaborUsdPerSqft, onChange: (v) => u((s) => { s.foundation.slabLaborUsdPerSqft = v; }), help: 'per sq ft' })}

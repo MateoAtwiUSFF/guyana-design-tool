@@ -1,6 +1,8 @@
 // Builders for new designs and shapes.
 import { DEFAULT_SETTINGS, type Settings } from '../estimator/settings';
-import type { Design, Pt, Story, Wall } from './types';
+import type { Design, LowerCover, Pt, Story, Wall } from './types';
+
+export const DEFAULT_COVER: LowerCover = { kind: 'roof', pitch: 3 };
 
 export const uid = (prefix = 'id'): string =>
   `${prefix}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;

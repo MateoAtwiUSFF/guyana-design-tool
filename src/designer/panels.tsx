@@ -4,6 +4,8 @@ import type { Estimate } from '../estimator/estimate';
 import { perSqft } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
 import type { Settings } from '../estimator/settings';
+import { DEFAULT_COVER } from '../model/factory';
+import { exposedRects } from '../model/geometry';
 import type { RoofType } from '../model/types';
 import { useDesign } from '../state/design-store';
 import { facebookShareUrl, shareUrl, whatsappShareUrl } from '../state/share';
@@ -47,6 +49,7 @@ export function RoofPanel() {
       ) : (
         <Range label="Parapet" value={r.parapetFt} min={0} max={5} step={0.5} unit=" ft" onChange={(v) => set((x) => { x.parapetFt = v; })} />
       )}
+      <LowerCovers />
       <h3>Foundation</h3>
       <div className="seg">
         <button className={design.foundation === 'slab' ? 'on' : ''} onClick={() => change((d) => { d.foundation = 'slab'; })}>Slab on ground</button>
@@ -54,6 +57,57 @@ export function RoofPanel() {
       </div>
       <p className="muted small">A raised house sits on concrete piers, like many Guyana homes: safer in floods and cooler underneath.</p>
     </div>
+  );
+}
+
+/** Where an upper floor is smaller, the floor below needs its own roof or a deck. */
+function LowerCovers() {
+  const design = useDesign((s) => s.design);
+  const change = useDesign((s) => s.change);
+  const stories = design.stories.filter((st) => st.walls.length);
+  const exposed = stories
+    .slice(0, -1)
+    .map((st, i) => ({ st, i, area: exposedRects(st, stories[i + 1]).reduce((a, r) => a + r.w * r.h, 0) }))
+    .filter((x) => x.area > 1);
+  if (stories.length < 2) return null;
+  const setCover = (id: string, fn: (c: NonNullable<(typeof stories)[number]['cover']>) => void) =>
+    change((d) => {
+      const st = d.stories.find((x) => x.id === id)!;
+      st.cover = { ...(st.cover ?? DEFAULT_COVER) };
+      fn(st.cover);
+    });
+  return (
+    <>
+      <h3>Lower roof or deck</h3>
+      {exposed.length === 0 ? (
+        <p className="muted small">
+          Make an upper floor smaller than the one below (drag its wall corners on the plan) and the uncovered part can get its own roof or become a deck.
+        </p>
+      ) : (
+        exposed.map(({ st, i, area }) => {
+          const c = st.cover ?? DEFAULT_COVER;
+          return (
+            <div key={st.id} className="lower-cover">
+              <div className="small">Floor {i + 1}: {Math.round(area)} sq ft not covered by floor {i + 2}</div>
+              <div className="seg">
+                <button className={c.kind === 'roof' ? 'on' : ''} onClick={() => setCover(st.id, (x) => { x.kind = 'roof'; })}>Roof</button>
+                <button className={c.kind === 'deck' ? 'on' : ''} onClick={() => setCover(st.id, (x) => { x.kind = 'deck'; })}>Deck</button>
+              </div>
+              {c.kind === 'roof' && design.roof.type !== 'flat' && (
+                <Range label="Lean-to pitch" value={c.pitch} min={1} max={8} step={0.5} unit="/12" onChange={(v) => setCover(st.id, (x) => { x.pitch = v; })} />
+              )}
+              <p className="muted small">
+                {c.kind === 'deck'
+                  ? 'A walkable deck with a railing, framed like a floor. Great for a gallery or balcony.'
+                  : design.roof.type === 'flat'
+                    ? 'A flat roof, to match the main roof.'
+                    : 'A lean-to roof sloping away from the floor above.'}
+              </p>
+            </div>
+          );
+        })
+      )}
+    </>
   );
 }
 

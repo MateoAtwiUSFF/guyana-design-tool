@@ -62,12 +62,25 @@ export interface Furniture {
   rotation: number;
 }
 
+/**
+ * What goes on the part of a floor that the floor above does not cover.
+ * roof: a lean-to sloping away from the upper floor (flat if the main roof
+ * is flat); deck: a walkable deck with a railing.
+ */
+export interface LowerCover {
+  kind: 'roof' | 'deck';
+  /** Lean-to pitch, inches per 12. */
+  pitch: number;
+}
+
 export interface Story {
   id: string;
   walls: Wall[];
   openings: Opening[];
   rooms: Room[];
   furniture: Furniture[];
+  /** Only used where the floor above is smaller. Default: roof, 3/12. */
+  cover?: LowerCover;
 }
 
 export type RoofType = 'gable' | 'hip' | 'flat';

@@ -1,9 +1,14 @@
 // Turns a design + settings into a priced estimate, in USD (Decimal).
 // The app converts to GYD for display.
 import Decimal from 'decimal.js';
+import { DEFAULT_COVER } from '../model/factory';
 import {
+  edgeLength,
+  exposedRects,
   exteriorPerimeter,
   footprintArea,
+  shedDepth,
+  shedHighSide,
   openingsOnWall,
   spanOf,
   wallLength,
@@ -243,6 +248,83 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     });
   }
 
+  // Lower roofs and decks: parts of a floor the floor above does not cover.
+  const lowerFinishLines: EstimateLine[] = [];
+  stories.slice(0, -1).forEach((story, i) => {
+    const rects = exposedRects(story, stories[i + 1]);
+    if (!rects.length) return;
+    const cover = story.cover ?? DEFAULT_COVER;
+    const area = rects.reduce((acc, rc) => acc + rc.w * rc.h, 0);
+    let framingMat = ZERO, framingLab = ZERO;
+    const notes: string[] = [];
+    if (cover.kind === 'deck') {
+      for (const rc of rects) {
+        const span = Math.min(rc.w, rc.h);
+        const sys = floorSystemRate(settings, span);
+        const m = usd(sys.rate).mul(rc.w * rc.h);
+        framingMat = framingMat.plus(m);
+        framingLab = framingLab.plus(m.mul(sys.laborPct));
+        notes.push(`${fmtFt(span)} span: ${sys.kind} at $${sys.rate}/sq ft`);
+      }
+      framingLines.push({
+        id: `deck-${i}`, label: `Deck framing, floor ${i + 1}`, qty: r1(area), unit: 'sq ft',
+        materialUsd: framingMat, laborUsd: framingLab,
+        explain: `The part of floor ${i + 1} not covered by floor ${i + 2} is a walkable deck, framed like a floor (${notes.join('; ')}).`,
+      });
+      const dk = settings.decks;
+      const rail = rects.reduce((acc, rc) => acc + edgeLength(rc), 0);
+      lowerFinishLines.push({
+        id: `deck-surface-${i}`, label: `Deck surface, floor ${i + 1}`, qty: r1(area), unit: 'sq ft',
+        ...perUnit(area, dk.surfaceMaterialUsdPerSqft, dk.surfaceLaborUsdPerSqft),
+        explain: 'Waterproofing and a walking surface over the deck.',
+      });
+      if (rail > 0) {
+        lowerFinishLines.push({
+          id: `deck-rail-${i}`, label: `Deck railing, floor ${i + 1}`, qty: r1(rail), unit: 'lft',
+          ...perUnit(rail, dk.railingMaterialUsdPerLft, dk.railingLaborUsdPerLft),
+          explain: 'Safety railing along the open edges of the deck.',
+        });
+      }
+      return;
+    }
+    // Roof: a lean-to sloping away from the floor above, or flat to match a flat main roof.
+    let roofingArea = 0;
+    for (const rc of rects) {
+      const high = d.roof.type === 'flat' ? null : shedHighSide(rc);
+      if (high) {
+        const depth = shedDepth(rc, high);
+        const rate = trussRate(settings, depth);
+        const plan = rc.w * rc.h + d.roof.overhangFt * edgeLength(rc);
+        const m = usd(rate).mul(settings.floorsAndRoofs.roofAreaIncludesOverhang ? plan : rc.w * rc.h);
+        framingMat = framingMat.plus(m);
+        framingLab = framingLab.plus(m.mul(settings.floorsAndRoofs.trussInstallLaborPct));
+        roofingArea += plan * Math.sqrt(1 + (cover.pitch / 12) ** 2);
+        notes.push(`lean-to spanning ${fmtFt(depth)}: trusses at $${rate}/sq ft`);
+      } else {
+        const span = Math.min(rc.w, rc.h);
+        const sys = floorSystemRate(settings, span);
+        const m = usd(sys.rate).mul(rc.w * rc.h);
+        framingMat = framingMat.plus(m);
+        framingLab = framingLab.plus(m.mul(sys.laborPct));
+        roofingArea += rc.w * rc.h;
+        notes.push(`flat, ${fmtFt(span)} span: ${sys.kind} at $${sys.rate}/sq ft`);
+      }
+    }
+    framingLines.push({
+      id: `lower-roof-${i}`, label: `Lower roof framing, floor ${i + 1}`, qty: r1(area), unit: 'sq ft',
+      materialUsd: framingMat, laborUsd: framingLab,
+      explain: `The part of floor ${i + 1} not covered by floor ${i + 2} gets its own roof (${notes.join('; ')}).`,
+    });
+    const roofOpt = settings.finishes.roofing.find((o) => o.id === d.finishes.roofing) ?? settings.finishes.roofing[0];
+    if (roofOpt) {
+      lowerFinishLines.push({
+        id: `lower-roofing-${i}`, label: `Lower roofing, floor ${i + 1}: ${roofOpt.name}`, qty: r1(roofingArea), unit: 'sq ft',
+        ...perUnit(roofingArea, roofOpt.materialUsdPerSqft, roofOpt.laborUsdPerSqft),
+        explain: 'Roof surface over the lower roof, including overhang at the building edge.',
+      });
+    }
+  });
+
   // ── FOUNDATION ─────────────────────────────────────────────────────────
   const fd = settings.foundation;
   const groundArea = footprintArea(ground);
@@ -332,6 +414,8 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
   const insul = Math.max(0, extGross - extOpen) + footprintArea(top);
   otherLines.push({ id: 'insulation', label: 'Insulation', qty: r1(insul), unit: 'sq ft', ...perUnit(insul, it.insulationMaterialUsdPerSqft, it.insulationLaborUsdPerSqft), explain: 'Exterior walls and the top ceiling. Keeps the heat out and quiets rain on the roof.' });
   otherLines.push({ id: 'flooring', label: 'Floor tile', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, it.flooringMaterialUsdPerSqft, it.flooringLaborUsdPerSqft), explain: 'Every floor.' });
+
+  otherLines.push(...lowerFinishLines);
 
   const al = settings.allowances;
   otherLines.push({ id: 'electrical', label: 'Electrical', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, al.electricalMaterialUsdPerSqft, al.electricalLaborUsdPerSqft), explain: 'Allowance by floor area: panel, wiring, outlets and lights.' });

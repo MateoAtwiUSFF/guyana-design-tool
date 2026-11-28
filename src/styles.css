@@ -170,6 +170,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .num button:last-child { border-radius: 0 8px 8px 0; }
 
 /* ── panels content ──────────────────────────────────── */
+.lower-cover { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
 .range { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; }
 .range input { width: 100%; accent-color: var(--accent); }
 .options { display: grid; gap: 8px; }

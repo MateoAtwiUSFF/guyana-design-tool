@@ -1,7 +1,7 @@
 // Edit the selected wall, opening, room or furniture.
 import { ROOM_TYPES } from '../model/catalog';
 import { wallLength } from '../model/geometry';
-import type { Room, RoomType } from '../model/types';
+import type { Dir, DoorStyle, Porch, Room, RoomType, Stair, WindowStyle } from '../model/types';
 import { currentStory, useDesign } from '../state/design-store';
 import { deleteFromStory } from './PlanEditor';
 
@@ -57,7 +57,21 @@ export function Inspector() {
           <Num label="Width ft" value={o.widthFt} onChange={(v) => set('widthFt', Math.max(1, v))} />
           <Num label="Height ft" value={o.heightFt} onChange={(v) => set('heightFt', Math.max(1, v))} />
           {o.kind === 'window' && <Num label="Sill ft" value={o.sillFt} onChange={(v) => set('sillFt', v)} />}
+          <label className="field">
+            <span>Style</span>
+            <select
+              value={o.style ?? (o.kind === 'window' ? 'sliding' : 'single')}
+              onChange={(e) => edit((s) => { s.openings.find((x) => x.id === o.id)!.style = e.target.value as WindowStyle | DoorStyle; })}
+            >
+              {(o.kind === 'window'
+                ? [['sliding', 'Sliding'], ['casement', 'Casement'], ['jalousie', 'Jalousie (louvres)'], ['demerara', 'Demerara window'], ['fixed', 'Fixed']]
+                : [['single', 'Single door'], ['double', 'Double doors'], ['sliding', 'Glass sliding door']]
+              ).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
         </div>
+        {o.style === 'demerara' && <p className="muted small">The Demerara window: a sloping louvred shutter that shades the glass and lets air in even when it rains. A Guyanese original.</p>}
+        {o.style === 'jalousie' && <p className="muted small">Jalousie windows are rows of glass louvres that tilt open for breeze.</p>}
         <p className="muted small">Each opening gets extra studs on both sides, a box header above and short "cripple" studs. Drag it along the wall to move it.</p>
       </>
     );
@@ -80,6 +94,82 @@ export function Inspector() {
           <Num label="Depth ft" value={r.h} step={0.5} onChange={(v) => upd((t) => { t.h = Math.max(3, v); })} />
         </div>
         {r.type === 'bathroom' && <p className="muted small">Each bathroom adds a toilet, sink and shower to the estimate.</p>}
+      </>
+    );
+  } else if (selection.kind === 'porch') {
+    const p = story.porches?.find((x) => x.id === selection.id);
+    if (!p) return null;
+    const upd = (fn: (t: Porch) => void) => edit((s) => fn(s.porches!.find((x) => x.id === p.id)!));
+    const name = storyIndex === 0 ? (state.design.foundation === 'raised' ? 'Gallery' : 'Porch') : 'Balcony';
+    body = (
+      <>
+        <h3>{name} · {Math.round(p.w * p.h)} sq ft</h3>
+        <div className="fields">
+          <Num label="Width ft" value={p.w} step={0.5} onChange={(v) => upd((t) => { t.w = Math.max(3, v); })} />
+          <Num label="Depth ft" value={p.h} step={0.5} onChange={(v) => upd((t) => { t.h = Math.max(3, v); })} />
+          <label className="field">
+            <span>Roof</span>
+            <select value={p.roof} onChange={(e) => upd((t) => { t.roof = e.target.value as Porch['roof']; })}>
+              <option value="lean-to">Lean-to</option>
+              <option value="flat">Flat</option>
+              <option value="none">Open (no roof)</option>
+            </select>
+          </label>
+          {p.roof === 'lean-to' && <Num label="Pitch /12" value={p.pitch} step={0.5} min={0.5} onChange={(v) => upd((t) => { t.pitch = v; })} />}
+        </div>
+        <label className="field check">
+          <input type="checkbox" checked={p.railing} onChange={(e) => upd((t) => { t.railing = e.target.checked; })} />
+          <span>Railing on the open sides</span>
+        </label>
+        <p className="muted small">Galleries are not counted as floor area. Draw them against a wall: the roof slopes away from the house.</p>
+      </>
+    );
+  } else if (selection.kind === 'stair') {
+    const st = state.design.stairs?.find((x) => x.id === selection.id);
+    if (!st) return null;
+    const upd = (fn: (t: Stair) => void) => change((d) => fn(d.stairs!.find((x) => x.id === st.id)!));
+    const n = state.design.stories.length;
+    body = (
+      <>
+        <h3>Stair</h3>
+        <div className="fields">
+          <Num label="Width ft" value={st.widthFt} step={0.5} onChange={(v) => upd((t) => { t.widthFt = Math.max(2.5, v); })} />
+          <label className="field">
+            <span>Goes from</span>
+            <select
+              value={st.from < 0 ? 'g-1' : st.fromGround ? `g${st.from}` : `f${st.from}`}
+              onChange={(e) => upd((t) => {
+                const v = e.target.value;
+                t.from = Number(v.slice(1));
+                t.fromGround = v.startsWith('g') && t.from >= 0;
+              })}
+            >
+              <option value="g-1">Ground up to floor 1</option>
+              {Array.from({ length: Math.max(0, n - 1) }, (_, i) => <option key={`f${i}`} value={`f${i}`}>Floor {i + 1} up to floor {i + 2}</option>)}
+              {Array.from({ length: Math.max(0, n - 1) }, (_, i) => <option key={`g${i}`} value={`g${i}`}>Ground up to floor {i + 2} (outside)</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="seg small">
+          {([['n', 'Down ↑'], ['e', 'Down →'], ['s', 'Down ↓'], ['w', 'Down ←']] as [Dir, string][]).map(([d, l]) => (
+            <button key={d} className={st.dir === d ? 'on' : ''} onClick={() => upd((t) => { t.dir = d; })}>{l}</button>
+          ))}
+        </div>
+        <p className="muted small">The dot marks the top step. Steps are about 7.5" high and 10" deep.</p>
+      </>
+    );
+  } else if (selection.kind === 'carport') {
+    const c = state.design.carports?.find((x) => x.id === selection.id);
+    if (!c) return null;
+    const upd = (fn: (t: NonNullable<typeof c>) => void) => change((d) => fn(d.carports!.find((x) => x.id === c.id)!));
+    body = (
+      <>
+        <h3>Carport · {Math.round(c.w * c.h)} sq ft</h3>
+        <div className="fields">
+          <Num label="Width ft" value={c.w} step={0.5} onChange={(v) => upd((t) => { t.w = Math.max(8, v); })} />
+          <Num label="Depth ft" value={c.h} step={0.5} onChange={(v) => upd((t) => { t.h = Math.max(8, v); })} />
+        </div>
+        <p className="muted small">A roof on steel posts with a concrete parking slab. 12 × 20 ft fits one car; 20 × 20 ft fits two.</p>
       </>
     );
   } else {

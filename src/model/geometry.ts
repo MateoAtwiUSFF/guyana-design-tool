@@ -238,3 +238,53 @@ export const edgeLength = (r: ExposedRect): number =>
   (r.sides.bottom === 'edge' ? r.w : 0) +
   (r.sides.left === 'edge' ? r.h : 0) +
   (r.sides.right === 'edge' ? r.h : 0);
+
+/**
+ * Which sides of a porch rectangle are against the house ('wall') and which
+ * are open ('edge'). A side counts as against the house when the point just
+ * past it falls inside the story outline.
+ */
+export const porchSides = (
+  r: { x: number; y: number; w: number; h: number },
+  story: Story,
+): ExposedRect['sides'] => {
+  const poly = footprintPolygon(story);
+  const d = 0.3;
+  const others = (story.porches ?? []).filter((o) => o.x !== r.x || o.y !== r.y || o.w !== r.w || o.h !== r.h);
+  const inRect = (p: Pt, o: { x: number; y: number; w: number; h: number }) => p.x > o.x && p.x < o.x + o.w && p.y > o.y && p.y < o.y + o.h;
+  // Against the house = 'wall'; joined to another gallery = 'open' (no railing or columns there).
+  const side = (p: Pt): ExposedSide =>
+    poly && pointInPolygon(p, poly) ? 'wall' : others.some((o) => inRect(p, o)) ? 'open' : 'edge';
+  return {
+    top: side({ x: r.x + r.w / 2, y: r.y - d }),
+    bottom: side({ x: r.x + r.w / 2, y: r.y + r.h + d }),
+    left: side({ x: r.x - d, y: r.y + r.h / 2 }),
+    right: side({ x: r.x + r.w + d, y: r.y + r.h / 2 }),
+  };
+};
+
+/** Columns along the open ('edge') sides of a rectangle, about every `spacing` ft. */
+export const columnPositions = (
+  sides: ExposedRect['sides'],
+  r: { x: number; y: number; w: number; h: number },
+  spacing: number,
+): Pt[] => {
+  const pts: Pt[] = [];
+  const addLine = (a: Pt, b: Pt) => {
+    const L = dist(a, b);
+    const n = Math.max(1, Math.ceil(L / Math.max(1, spacing) - 1e-6));
+    for (let i = 0; i <= n; i++) {
+      const p = { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n };
+      if (!pts.some((q) => samePt(q, p))) pts.push(p);
+    }
+  };
+  const { x, y, w, h } = r;
+  if (sides.top === 'edge') addLine({ x, y }, { x: x + w, y });
+  if (sides.bottom === 'edge') addLine({ x, y: y + h }, { x: x + w, y: y + h });
+  if (sides.left === 'edge') addLine({ x, y }, { x, y: y + h });
+  if (sides.right === 'edge') addLine({ x: x + w, y }, { x: x + w, y: y + h });
+  return pts;
+};
+
+export const columnCount = (sides: ExposedRect['sides'], r: { x: number; y: number; w: number; h: number }, spacing: number) =>
+  columnPositions(sides, r, spacing).length;

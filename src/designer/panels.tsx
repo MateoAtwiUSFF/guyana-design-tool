@@ -152,6 +152,10 @@ export function FinishesPanel({ settings }: { settings: Settings }) {
       <Swatches colors={roofPalette} value={f.roofColor} onPick={(c) => set((x) => { x.roofColor = c; })} />
       <h3>Trim</h3>
       <Swatches colors={settings.finishes.trimColors} value={f.trimColor} onPick={(c) => set((x) => { x.trimColor = c; })} />
+      <label className="field check" style={{ marginTop: 14 }}>
+        <input type="checkbox" checked={!!design.fretwork} onChange={(e) => change((d) => { d.fretwork = e.target.checked; })} />
+        <span><b>Fretwork</b>: classic Guyanese decorative trim on galleries and over doors</span>
+      </label>
     </div>
   );
 }

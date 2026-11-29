@@ -5,27 +5,35 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
-import { storyBounds } from '../model/geometry';
+import { boundsOf } from '../model/geometry';
 import type { Design } from '../model/types';
 import { House3D, storyElevation } from './House3D';
 import { pickVideoFormat, recordCanvas } from './record';
 
 interface Props {
   design: Design;
+  /** No buttons: just the house (used to make the start-screen pictures). */
+  bare?: boolean;
 }
 
 const centerOf = (design: Design) => {
-  const b = design.stories.map(storyBounds).find(Boolean);
+  // Frame everything: every floor, gallery and carport.
+  const pts = [
+    ...design.stories.flatMap((st) => st.walls.flatMap((w) => [w.a, w.b])),
+    ...design.stories.flatMap((st) => (st.porches ?? []).flatMap((p) => [{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h }])),
+    ...(design.carports ?? []).flatMap((p) => [{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h }]),
+  ];
+  const b = boundsOf(pts);
   const top = storyElevation(design, design.stories.length - 1) + design.wallHeightFt;
   if (!b) return { c: new THREE.Vector3(15, 4, 12), r: 40, h: top };
   return {
     c: new THREE.Vector3(b.minX + b.width / 2, top / 2, b.minY + b.depth / 2),
-    r: Math.max(b.width, b.depth, top) * 1.35 + 12,
+    r: Math.max(b.width, b.depth, top) * 1.2 + 10,
     h: top,
   };
 };
 
-export function View3D({ design }: Props) {
+export function View3D({ design, bare }: Props) {
   const [cutaway, setCutaway] = useState<number | null>(null);
   const [showRoof, setShowRoof] = useState(true);
   const [recording, setRecording] = useState<null | { progress: number }>(null);
@@ -97,7 +105,7 @@ export function View3D({ design }: Props) {
         </Canvas>
       </div>
 
-      <div className="view3d-bar">
+      {!bare && <div className="view3d-bar">
         {!recording && (
           <>
             <button className={`chip ${cutaway == null && showRoof ? 'on' : ''}`} onClick={() => { setCutaway(null); setShowRoof(true); }}>Outside</button>
@@ -111,7 +119,7 @@ export function View3D({ design }: Props) {
           </>
         )}
         {recording && <div className="rec">● Recording {Math.round(recording.progress * 100)}%</div>}
-      </div>
+      </div>}
 
       {videoUrl && (
         <div className="video-ready" role="dialog" aria-label="Your video">

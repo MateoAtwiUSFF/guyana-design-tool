@@ -44,6 +44,9 @@ export function Toolbar() {
         {btn({ kind: 'wall', exterior: false }, '┃', 'Inside wall')}
         {btn({ kind: 'opening', opening: 'window' }, '🪟', 'Window')}
         {btn({ kind: 'opening', opening: 'door' }, '🚪', 'Door')}
+        {btn({ kind: 'porch' }, '🏛', 'Gallery')}
+        {btn({ kind: 'stair' }, '🪜', 'Stairs')}
+        {btn({ kind: 'carport' }, '🚗', 'Carport')}
         <button className={`tool ${tool.kind === 'room' ? 'on' : ''}`} onClick={() => setMenu(menu === 'room' ? null : 'room')}>
           <span className="ico" aria-hidden>🛏</span>
           <span className="lbl">{tool.kind === 'room' ? ROOM_TYPES[tool.room].label : 'Room'} ▾</span>

@@ -128,6 +128,40 @@ export interface Settings {
     roofAreaIncludesOverhang: boolean;
   };
 
+  /** Galleries, porches and balconies (not counted as floor area). */
+  porches: {
+    /** A porch on the ground beside a slab house: concrete slab, per sq ft. */
+    groundSlabMaterialUsdPerSqft: number;
+    groundSlabLaborUsdPerSqft: number;
+    /** Columns holding up raised galleries, balconies and overhanging floors. */
+    columnMaterialUsdEach: number;
+    columnLaborUsdEach: number;
+    columnSpacingFt: number;
+    /** Decorative fretwork along gallery eaves and over exterior doors, per lft. */
+    fretworkMaterialUsdPerLft: number;
+    fretworkLaborUsdPerLft: number;
+    /** Fretwork length counted over each exterior door (transom panel), ft. */
+    fretworkPerDoorFt: number;
+  };
+
+  stairs: {
+    /** Riser height used to count steps, inches. */
+    riserIn: number;
+    exteriorMaterialUsdPerRiser: number;
+    exteriorLaborUsdPerRiser: number;
+    interiorMaterialUsdPerRiser: number;
+    interiorLaborUsdPerRiser: number;
+  };
+
+  carports: {
+    /** Steel posts, beams and roof framing, per sq ft of carport. */
+    structureMaterialUsdPerSqft: number;
+    structureLaborUsdPerSqft: number;
+    /** Concrete slab under the carport, per sq ft (0 to leave out). */
+    slabMaterialUsdPerSqft: number;
+    slabLaborUsdPerSqft: number;
+  };
+
   /** Decks on a lower floor where the floor above is smaller. */
   decks: {
     /** Waterproofing and walking surface (e.g. membrane + tile), per sq ft. */
@@ -156,6 +190,12 @@ export interface Settings {
   };
 
   openings: {
+    /** Window material multiplier by style (1 = the base window price). */
+    windowStyleFactor: Record<'sliding' | 'casement' | 'jalousie' | 'demerara' | 'fixed', number>;
+    /** Double exterior doors cost this many times a single door. */
+    doubleDoorFactor: number;
+    /** Glass sliding door (patio), material each. */
+    slidingDoorMaterialUsdEach: number;
     windowMaterialUsdPerSqft: number;
     windowInstallUsdEach: number;
     exteriorDoorMaterialUsdEach: number;
@@ -293,6 +333,30 @@ export const DEFAULT_SETTINGS: Settings = {
   },
 
   // Placeholder starting values (no Guyana data yet): set on the admin page.
+  porches: {
+    groundSlabMaterialUsdPerSqft: 5,
+    groundSlabLaborUsdPerSqft: 3,
+    columnMaterialUsdEach: 260,
+    columnLaborUsdEach: 140,
+    columnSpacingFt: 10,
+    fretworkMaterialUsdPerLft: 18,
+    fretworkLaborUsdPerLft: 8,
+    fretworkPerDoorFt: 4,
+  },
+  stairs: {
+    riserIn: 7.5,
+    exteriorMaterialUsdPerRiser: 70,
+    exteriorLaborUsdPerRiser: 35,
+    interiorMaterialUsdPerRiser: 90,
+    interiorLaborUsdPerRiser: 45,
+  },
+  carports: {
+    structureMaterialUsdPerSqft: 6,
+    structureLaborUsdPerSqft: 3,
+    slabMaterialUsdPerSqft: 4.5,
+    slabLaborUsdPerSqft: 2.5,
+  },
+
   decks: {
     surfaceMaterialUsdPerSqft: 4,
     surfaceLaborUsdPerSqft: 3,
@@ -322,6 +386,7 @@ export const DEFAULT_SETTINGS: Settings = {
     roofing: [
       { id: 'zinc', name: 'Corrugated zinc / galvalume', materialUsdPerSqft: 2.2, laborUsdPerSqft: 1.5, note: 'The common Guyana roof. Light, fast, and sheds heavy rain.', defaultColor: '#9aa3a8' },
       { id: 'metal-panel', name: 'Painted metal panels', materialUsdPerSqft: 3, laborUsdPerSqft: 1.5, note: 'Coloured, ribbed steel panels; longer life than plain zinc.', defaultColor: '#8b2e2a' },
+      { id: 'tile-look', name: 'Stone-coated tile-look steel', materialUsdPerSqft: 4.5, laborUsdPerSqft: 2, note: 'Steel sheets pressed and stone-coated to look like clay tile. Popular on new Guyanese homes.', defaultColor: '#7a3b2c' },
       { id: 'shingle', name: 'Asphalt shingles', materialUsdPerSqft: 3.5, laborUsdPerSqft: 2.5, note: 'Needs plywood decking under it.', defaultColor: '#4a4a4a' },
       { id: 'membrane', name: 'Flat roof membrane', materialUsdPerSqft: 3.5, laborUsdPerSqft: 2, note: 'Waterproof sheet for flat roofs.', defaultColor: '#bfbfbf' },
     ],
@@ -329,6 +394,9 @@ export const DEFAULT_SETTINGS: Settings = {
   },
 
   openings: {
+    windowStyleFactor: { sliding: 1, casement: 1.15, jalousie: 0.9, demerara: 1.8, fixed: 0.8 },
+    doubleDoorFactor: 1.8,
+    slidingDoorMaterialUsdEach: 900,
     windowMaterialUsdPerSqft: 10,
     windowInstallUsdEach: 100,
     exteriorDoorMaterialUsdEach: 550,

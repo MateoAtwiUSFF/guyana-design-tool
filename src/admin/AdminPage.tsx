@@ -230,6 +230,32 @@ export function AdminPage() {
             <Check label="Price roof trusses on plan area including overhang" value={settings.floorsAndRoofs.roofAreaIncludesOverhang} onChange={(v) => u((s) => { s.floorsAndRoofs.roofAreaIncludesOverhang = v; })} />
           </Card>
 
+          <Card title="Galleries, porches and columns" note="Galleries, porches and balconies are not counted as floor area. Raised ones are framed like a floor and get the deck surface and railing prices below.">
+            {n({ label: 'Ground porch slab material', kind: 'usd', value: settings.porches.groundSlabMaterialUsdPerSqft, onChange: (v) => u((s) => { s.porches.groundSlabMaterialUsdPerSqft = v; }), help: 'per sq ft, porch beside a slab house' })}
+            {n({ label: 'Ground porch slab labour', kind: 'usd', value: settings.porches.groundSlabLaborUsdPerSqft, onChange: (v) => u((s) => { s.porches.groundSlabLaborUsdPerSqft = v; }), help: 'per sq ft' })}
+            {n({ label: 'Column material', kind: 'usd', value: settings.porches.columnMaterialUsdEach, onChange: (v) => u((s) => { s.porches.columnMaterialUsdEach = v; }), help: 'each, with footing: raised galleries, balconies, overhanging floors' })}
+            {n({ label: 'Column labour', kind: 'usd', value: settings.porches.columnLaborUsdEach, onChange: (v) => u((s) => { s.porches.columnLaborUsdEach = v; }), help: 'each' })}
+            {n({ label: 'Column spacing', kind: 'ft', value: settings.porches.columnSpacingFt, onChange: (v) => u((s) => { s.porches.columnSpacingFt = v; }) })}
+            {n({ label: 'Fretwork material', kind: 'usd', value: settings.porches.fretworkMaterialUsdPerLft, onChange: (v) => u((s) => { s.porches.fretworkMaterialUsdPerLft = v; }), help: 'per linear foot' })}
+            {n({ label: 'Fretwork labour', kind: 'usd', value: settings.porches.fretworkLaborUsdPerLft, onChange: (v) => u((s) => { s.porches.fretworkLaborUsdPerLft = v; }), help: 'per linear foot' })}
+            {n({ label: 'Fretwork over each exterior door', kind: 'ft', value: settings.porches.fretworkPerDoorFt, onChange: (v) => u((s) => { s.porches.fretworkPerDoorFt = v; }) })}
+          </Card>
+
+          <Card title="Stairs">
+            {n({ label: 'Riser height', kind: 'in', value: settings.stairs.riserIn, onChange: (v) => u((s) => { s.stairs.riserIn = v; }), help: 'used to count steps' })}
+            {n({ label: 'Outside stair material', kind: 'usd', value: settings.stairs.exteriorMaterialUsdPerRiser, onChange: (v) => u((s) => { s.stairs.exteriorMaterialUsdPerRiser = v; }), help: 'per step' })}
+            {n({ label: 'Outside stair labour', kind: 'usd', value: settings.stairs.exteriorLaborUsdPerRiser, onChange: (v) => u((s) => { s.stairs.exteriorLaborUsdPerRiser = v; }), help: 'per step' })}
+            {n({ label: 'Inside stair material', kind: 'usd', value: settings.stairs.interiorMaterialUsdPerRiser, onChange: (v) => u((s) => { s.stairs.interiorMaterialUsdPerRiser = v; }), help: 'per step' })}
+            {n({ label: 'Inside stair labour', kind: 'usd', value: settings.stairs.interiorLaborUsdPerRiser, onChange: (v) => u((s) => { s.stairs.interiorLaborUsdPerRiser = v; }), help: 'per step' })}
+          </Card>
+
+          <Card title="Carports">
+            {n({ label: 'Structure material', kind: 'usd', value: settings.carports.structureMaterialUsdPerSqft, onChange: (v) => u((s) => { s.carports.structureMaterialUsdPerSqft = v; }), help: 'posts, beams and roof frame, per sq ft' })}
+            {n({ label: 'Structure labour', kind: 'usd', value: settings.carports.structureLaborUsdPerSqft, onChange: (v) => u((s) => { s.carports.structureLaborUsdPerSqft = v; }), help: 'per sq ft' })}
+            {n({ label: 'Slab material', kind: 'usd', value: settings.carports.slabMaterialUsdPerSqft, onChange: (v) => u((s) => { s.carports.slabMaterialUsdPerSqft = v; }), help: 'per sq ft; 0 leaves it out' })}
+            {n({ label: 'Slab labour', kind: 'usd', value: settings.carports.slabLaborUsdPerSqft, onChange: (v) => u((s) => { s.carports.slabLaborUsdPerSqft = v; }), help: 'per sq ft' })}
+          </Card>
+
           <Card title="Decks" note="Where an upper floor is smaller and the client picks a deck instead of a lower roof. Deck framing is priced like a floor.">
             {n({ label: 'Deck surface material', kind: 'usd', value: settings.decks.surfaceMaterialUsdPerSqft, onChange: (v) => u((s) => { s.decks.surfaceMaterialUsdPerSqft = v; }), help: 'waterproofing + walking surface, per sq ft' })}
             {n({ label: 'Deck surface labour', kind: 'usd', value: settings.decks.surfaceLaborUsdPerSqft, onChange: (v) => u((s) => { s.decks.surfaceLaborUsdPerSqft = v; }), help: 'per sq ft' })}
@@ -253,6 +279,16 @@ export function AdminPage() {
           </Card>
 
           <Card title="Windows and doors">
+            <div className="afield">
+              <span className="alabel">Window price by style<small>multiplies the window material price</small></span>
+              <span className="ainput">
+                {(['sliding', 'casement', 'jalousie', 'demerara', 'fixed'] as const).map((k) => (
+                  <label key={k} className="mini">{k}<input type="number" step={0.05} value={settings.openings.windowStyleFactor[k]} onChange={(e) => u((s) => { s.openings.windowStyleFactor[k] = Number(e.target.value); })} /></label>
+                ))}
+              </span>
+            </div>
+            {n({ label: 'Double door factor', value: settings.openings.doubleDoorFactor, step: 0.1, onChange: (v) => u((s) => { s.openings.doubleDoorFactor = v; }), help: 'times a single exterior door' })}
+            {n({ label: 'Glass sliding door', kind: 'usd', value: settings.openings.slidingDoorMaterialUsdEach, onChange: (v) => u((s) => { s.openings.slidingDoorMaterialUsdEach = v; }), help: 'material, each' })}
             {n({ label: 'Window material', kind: 'usd', value: settings.openings.windowMaterialUsdPerSqft, onChange: (v) => u((s) => { s.openings.windowMaterialUsdPerSqft = v; }), help: 'per sq ft of window' })}
             {n({ label: 'Window install', kind: 'usd', value: settings.openings.windowInstallUsdEach, onChange: (v) => u((s) => { s.openings.windowInstallUsdEach = v; }), help: 'each' })}
             {n({ label: 'Exterior door', kind: 'usd', value: settings.openings.exteriorDoorMaterialUsdEach, onChange: (v) => u((s) => { s.openings.exteriorDoorMaterialUsdEach = v; }), help: 'material, each' })}

@@ -107,6 +107,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .dim-bg { fill: var(--ink); opacity: 0.85; }
 .dim-text { fill: #fff; font-weight: 600; }
 .handle { fill: #fff; stroke: var(--accent); }
+.porch { fill: rgba(184, 154, 116, 0.28); }
+.carport { fill: rgba(140, 150, 160, 0.12); }
 .plan-hint {
   position: absolute; left: 50%; top: 10px; transform: translateX(-50%); max-width: calc(100% - 20px);
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center;
@@ -212,6 +214,29 @@ td.num { font-variant-numeric: tabular-nums; }
 .rec { margin: 0 auto; background: var(--danger); color: #fff; padding: 8px 14px; border-radius: 999px; font-weight: 600; }
 .video-ready { position: absolute; inset: 10px; z-index: 10; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 .video-ready video { width: 100%; max-height: 60vh; background: #000; border-radius: 10px; object-fit: contain; }
+
+/* ── start screen ─────────────────────────────────── */
+.picker { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto; }
+.picker-inner { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; padding-top: max(18px, env(safe-area-inset-top)); }
+.picker-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.picker-head h1 { margin: 4px 0 6px; font-size: 1.6rem; color: var(--brand); }
+.picker-head p { margin: 0 0 14px; max-width: 640px; }
+.picker-close { border: 0; background: var(--surface); width: 42px; height: 42px; border-radius: 50%; font-size: 1.5rem; box-shadow: var(--shadow); flex-shrink: 0; }
+.picker-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 8px; }
+.scratch { display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px 16px; border: 2px dashed #c9c2b4; border-radius: var(--radius); background: var(--surface); }
+.scratch .plus { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 1.6rem; font-weight: 700; }
+.picker-cat h2 { margin: 22px 0 10px; font-size: 1.1rem; }
+.picker-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.tcard { display: flex; flex-direction: column; text-align: left; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; transition: transform 0.15s, box-shadow 0.15s; }
+.tcard:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.timg { position: relative; display: block; aspect-ratio: 16 / 10; background: #dfe9f2 center / cover no-repeat; }
+.badge { position: absolute; left: 10px; top: 10px; background: var(--brand); color: #fff; font-size: 0.75rem; font-weight: 600; padding: 4px 9px; border-radius: 999px; }
+.badge.classic { background: #2f5d3a; }
+.tbody { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
+.tbody b { font-size: 1.05rem; }
+.tprice { margin-top: 4px; font-weight: 700; color: var(--brand); }
+.picker-foot { margin-top: 24px; }
+@media (min-width: 640px) { .picker-grid { grid-template-columns: 1fr 1fr; } }
 
 /* ── shared view ─────────────────────────────────────── */
 .shared { height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }

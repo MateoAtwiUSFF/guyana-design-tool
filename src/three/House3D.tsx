@@ -3,19 +3,18 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { FURNITURE, ROOM_TYPES } from '../model/catalog';
 import { DEFAULT_COVER } from '../model/factory';
-import { type ExposedRect, exposedRects, outlinePolygon, shedHighSide, storyBounds, wallLength } from '../model/geometry';
-import type { Design, Opening, Story, Wall } from '../model/types';
-import { type RectSide, type V3, pitchedRoof, shedRoof, thicken } from './roof-geometry';
+import { type ExposedRect, exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, shedHighSide, storyBounds, wallLength } from '../model/geometry';
+import type { Design, Opening, Pt, Story, Wall } from '../model/types';
+import { type RectSide, pitchedRoof, shedRoof } from './roof-geometry';
+import { Extras3D } from './Extras3D';
+import { OpeningFill } from './Opening3D';
+import { RoofSlab } from './RoofSlab';
+import { RAISED_FT, SLAB_FT, storyElevation } from '../model/levels';
 
-export const SLAB_FT = 0.67; // floor system depth between stories
-export const RAISED_FT = 7; // a raised Guyana house sits about this high
+export { storyElevation };
 const EXT_T = 0.5; // exterior wall thickness on screen
 const INT_T = 0.35;
-const ROOF_T = 0.35; // roof thickness (shows as fascia)
 const RAIL_H = 3.25;
-
-export const storyElevation = (design: Design, i: number) =>
-  (design.foundation === 'raised' ? RAISED_FT : 0.5) + i * (design.wallHeightFt + SLAB_FT);
 
 interface Props {
   design: Design;
@@ -42,6 +41,7 @@ export function House3D({ design: raw, cutaway, showRoof }: Props) {
           // A lower floor's own roof or deck shows unless we are looking inside that floor.
           (cutaway == null || i < cutaway) && <LowerCoverMeshes key={s.id} design={design} story={s} upper={design.stories[i + 1]!} index={i} />
         ))}
+      <Extras3D design={design} visibleStories={visible} />
       {showRoof && cutaway == null && top && <Roof design={design} story={top} topY={topY} />}
     </group>
   );
@@ -49,6 +49,7 @@ export function House3D({ design: raw, cutaway, showRoof }: Props) {
 
 function StoryMeshes({ design, story, index }: { design: Design; story: Story; index: number }) {
   const y0 = storyElevation(design, index);
+  const poly = useMemo(() => footprintPolygon(story), [story]);
   return (
     <group>
       <Floor story={story} y={y0} />
@@ -59,7 +60,7 @@ function StoryMeshes({ design, story, index }: { design: Design; story: Story; i
         </mesh>
       ))}
       {story.walls.map((w) => (
-        <WallMesh key={w.id} design={design} wall={w} openings={story.openings.filter((o) => o.wallId === w.id)} y0={y0} rim={index > 0} />
+        <WallMesh key={w.id} design={design} wall={w} openings={story.openings.filter((o) => o.wallId === w.id)} y0={y0} rim={index > 0} poly={poly} />
       ))}
       {story.furniture.map((f) => {
         const c = FURNITURE[f.kind];
@@ -99,11 +100,15 @@ function Floor({ story, y }: { story: Story; y: number }) {
   );
 }
 
-function WallMesh({ design, wall, openings, y0, rim }: { design: Design; wall: Wall; openings: Opening[]; y0: number; rim: boolean }) {
+function WallMesh({ design, wall, openings, y0, rim, poly }: { design: Design; wall: Wall; openings: Opening[]; y0: number; rim: boolean; poly: Pt[] | null }) {
   const L = wallLength(wall);
   const H = design.wallHeightFt;
   const t = wall.exterior ? EXT_T : INT_T;
   const angle = Math.atan2(wall.b.y - wall.a.y, wall.b.x - wall.a.x);
+  // Which side of the wall faces outside (local -z or +z).
+  const mid = { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 };
+  const probe = { x: mid.x - Math.sin(angle) * 0.8, y: mid.y + Math.cos(angle) * 0.8 };
+  const out = poly && pointInPolygon(probe, poly) ? -1 : 1;
   const color = wall.exterior ? design.finishes.sidingColor : '#f5f3ee';
   const trim = design.finishes.trimColor;
   // Exterior walls run past their ends by half a thickness so corners close.
@@ -136,17 +141,7 @@ function WallMesh({ design, wall, openings, y0, rim }: { design: Design; wall: W
       ))}
       {sorted.map((o) => (
         <group key={o.id} position={[o.offsetFt, o.sillFt + o.heightFt / 2, 0]}>
-          {o.kind === 'window' ? (
-            <mesh>
-              <boxGeometry args={[o.widthFt, o.heightFt, 0.06]} />
-              <meshPhysicalMaterial color="#9cc3dc" transparent opacity={0.45} roughness={0.05} metalness={0.1} />
-            </mesh>
-          ) : (
-            <mesh castShadow>
-              <boxGeometry args={[o.widthFt - 0.1, o.heightFt, 0.15]} />
-              <meshStandardMaterial color={wall.exterior ? '#6b4a2e' : '#d9cbb5'} roughness={0.6} />
-            </mesh>
-          )}
+          <OpeningFill o={o} exterior={wall.exterior} t={t} out={out} trim={trim} fretwork={!!design.fretwork} />
           {wall.exterior &&
             [
               [0, o.heightFt / 2 + 0.12, o.widthFt + 0.5, 0.25],
@@ -161,44 +156,6 @@ function WallMesh({ design, wall, openings, y0, rim }: { design: Design; wall: W
             ))}
         </group>
       ))}
-    </group>
-  );
-}
-
-const trisToGeometry = (tris: V3[][]) => {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(2), 3));
-  g.computeVertexNormals();
-  return g;
-};
-
-/** A roof surface with thickness: coloured top, trim-coloured soffit and fascia. */
-function RoofSlab({ tris, gables, design }: { tris: V3[][]; gables: V3[][]; design: Design }) {
-  const g = useMemo(() => {
-    const t = thicken(tris, ROOF_T);
-    return {
-      top: trisToGeometry(t.top),
-      under: trisToGeometry(t.under),
-      edges: trisToGeometry(t.edges),
-      gables: gables.length ? trisToGeometry(gables) : null,
-    };
-  }, [tris, gables]);
-  return (
-    <group>
-      <mesh geometry={g.top} castShadow receiveShadow>
-        <meshStandardMaterial color={design.finishes.roofColor} roughness={0.55} metalness={0.3} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={g.under} receiveShadow>
-        <meshStandardMaterial color={design.finishes.trimColor} roughness={0.8} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={g.edges} castShadow>
-        <meshStandardMaterial color={design.finishes.trimColor} roughness={0.7} side={THREE.DoubleSide} />
-      </mesh>
-      {g.gables && (
-        <mesh geometry={g.gables} castShadow receiveShadow>
-          <meshStandardMaterial color={design.finishes.sidingColor} roughness={0.85} side={THREE.DoubleSide} />
-        </mesh>
-      )}
     </group>
   );
 }

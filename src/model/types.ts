@@ -16,6 +16,10 @@ export interface Wall {
 
 export type OpeningKind = 'window' | 'door';
 
+/** How a window opens / looks. Demerara = the Guyanese sloping louvred hood. */
+export type WindowStyle = 'sliding' | 'casement' | 'jalousie' | 'demerara' | 'fixed';
+export type DoorStyle = 'single' | 'double' | 'sliding';
+
 export interface Opening {
   id: string;
   wallId: string;
@@ -26,6 +30,8 @@ export interface Opening {
   heightFt: number;
   /** Height of the bottom of the opening above the floor. 0 for doors. */
   sillFt: number;
+  /** Window or door style. Default: sliding window, single door. */
+  style?: WindowStyle | DoorStyle;
 }
 
 export type RoomType = 'bedroom' | 'bathroom' | 'kitchen' | 'living' | 'dining' | 'laundry' | 'garage' | 'other';
@@ -73,6 +79,24 @@ export interface LowerCover {
   pitch: number;
 }
 
+/**
+ * A gallery, porch or balcony: an open platform beside the house at this
+ * floor's level, with its own roof, railing and columns. Not counted as
+ * floor area.
+ */
+export interface Porch {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** lean-to: slopes down away from the house; flat; none = open to the sky. */
+  roof: 'lean-to' | 'flat' | 'none';
+  /** Lean-to pitch, inches per 12. */
+  pitch: number;
+  railing: boolean;
+}
+
 export interface Story {
   id: string;
   walls: Wall[];
@@ -81,6 +105,36 @@ export interface Story {
   furniture: Furniture[];
   /** Only used where the floor above is smaller. Default: roof, 3/12. */
   cover?: LowerCover;
+  /** Galleries, porches and balconies at this floor's level. */
+  porches?: Porch[];
+}
+
+export type Dir = 'n' | 's' | 'e' | 'w';
+
+/**
+ * A straight stair. `x, y` is the centre of its TOP step's edge on the plan;
+ * it runs down in direction `dir` (n = toward smaller y on the plan).
+ * from = -1: from the ground up to floor 1 (a raised house or porch);
+ * from = i: from floor i+1 up to floor i+2 (inside).
+ */
+export interface Stair {
+  id: string;
+  x: number;
+  y: number;
+  widthFt: number;
+  dir: Dir;
+  from: number;
+  /** Starts at the ground instead of at floor from+1 (an outside stair up to an upper gallery). */
+  fromGround?: boolean;
+}
+
+/** A carport: a roof on steel posts at ground level. */
+export interface Carport {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export type RoofType = 'gable' | 'hip' | 'flat';
@@ -118,5 +172,9 @@ export interface Design {
   foundation: FoundationType;
   roof: RoofDesign;
   finishes: Finishes;
+  /** Decorative fretwork on galleries, eaves and over doors (classic style). */
+  fretwork?: boolean;
+  stairs?: Stair[];
+  carports?: Carport[];
   updatedAt: string;
 }

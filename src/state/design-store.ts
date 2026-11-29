@@ -1,7 +1,7 @@
 // The design being edited, with undo/redo. Autosaved to this browser so work
 // is never lost without an account; saving to the cloud asks for login.
 import { create } from 'zustand';
-import { emptyStory, sampleDesign } from '../model/factory';
+import { emptyStory, newDesign } from '../model/factory';
 import type { Design, FurnitureKind, OpeningKind, RoomType } from '../model/types';
 
 const KEY = 'gdt.design.v1';
@@ -12,13 +12,19 @@ export type Tool =
   | { kind: 'wall'; exterior: boolean }
   | { kind: 'opening'; opening: OpeningKind }
   | { kind: 'room'; room: RoomType }
-  | { kind: 'furniture'; furniture: FurnitureKind };
+  | { kind: 'furniture'; furniture: FurnitureKind }
+  | { kind: 'porch' }
+  | { kind: 'stair' }
+  | { kind: 'carport' };
 
 export type Selection =
   | { kind: 'wall'; id: string }
   | { kind: 'opening'; id: string }
   | { kind: 'room'; id: string }
   | { kind: 'furniture'; id: string }
+  | { kind: 'porch'; id: string }
+  | { kind: 'stair'; id: string }
+  | { kind: 'carport'; id: string }
   | null;
 
 export type ViewMode = '2d' | '3d';
@@ -29,6 +35,9 @@ interface DesignState {
   tool: Tool;
   selection: Selection;
   view: ViewMode;
+  /** The start screen with the ready-made designs. */
+  picker: boolean;
+  setPicker: (open: boolean) => void;
   past: Design[];
   future: Design[];
   /** Apply a change as one undo step. */
@@ -48,15 +57,16 @@ interface DesignState {
   removeStory: (i: number) => void;
 }
 
-const loadSaved = (): Design => {
+const loadSaved = (): Design | null => {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return JSON.parse(raw) as Design;
   } catch {
     /* ignore */
   }
-  return sampleDesign();
+  return null;
 };
+const saved = loadSaved();
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 const autosave = (d: Design) => {
@@ -73,8 +83,11 @@ const autosave = (d: Design) => {
 const MAX_HISTORY = 100;
 
 export const useDesign = create<DesignState>((set, get) => ({
-  design: loadSaved(),
+  design: saved ?? newDesign(),
   storyIndex: 0,
+  // New visitors start on the picker.
+  picker: !saved,
+  setPicker: (picker) => set({ picker }),
   tool: { kind: 'select' },
   selection: null,
   view: '2d',

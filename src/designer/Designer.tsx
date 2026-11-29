@@ -3,12 +3,12 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { estimate as runEstimate } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
-import { newDesign, sampleDesign } from '../model/factory';
 import { useDesign } from '../state/design-store';
 import { useSettings } from '../state/settings-store';
 import { Inspector } from './Inspector';
 import { EstimatePanel, FinishesPanel, LearnPanel, RoofPanel, SharePanel } from './panels';
 import { PlanEditor } from './PlanEditor';
+import { TemplatePicker } from './TemplatePicker';
 import { Toolbar } from './Toolbar';
 
 const View3D = lazy(() => import('../three/View3D').then((m) => ({ default: m.View3D })));
@@ -27,11 +27,17 @@ export function Designer() {
   const design = useDesign((s) => s.design);
   const view = useDesign((s) => s.view);
   const storyIndex = useDesign((s) => s.storyIndex);
-  const { setView, setStory, addStory, removeStory, undo, redo, load, change } = useDesign.getState();
+  const { setView, setStory, addStory, removeStory, undo, redo, change } = useDesign.getState();
   const canUndo = useDesign((s) => s.past.length > 0);
   const canRedo = useDesign((s) => s.future.length > 0);
   const [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth >= 900 ? 'cost' : null));
   const [menu, setMenu] = useState(false);
+  const picker = useDesign((s) => s.picker);
+  const [firstVisit] = useState(() => useDesign.getState().picker);
+
+  // On desktop the side column always shows a panel (cost by default).
+  const isDesktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 900px)').matches;
+  const shown: PanelId | null = panel ?? (isDesktop ? 'cost' : null);
 
   const est = useMemo(() => runEstimate(settings, design), [settings, design]);
   const totalLabel =
@@ -66,8 +72,7 @@ export function Designer() {
         </div>
         {menu && (
           <div className="menu card" onClick={() => setMenu(false)}>
-            <button onClick={() => { if (confirm('Start a new, empty design?')) load(newDesign(settings)); }}>New design</button>
-            <button onClick={() => load(sampleDesign(settings))}>Load the sample house</button>
+            <button onClick={() => useDesign.getState().setPicker(true)}>New design…</button>
             <button onClick={() => setPanel('share')}>Share</button>
             <a href={settings.education.websiteUrl} target="_blank" rel="noreferrer">guyanaframe.com</a>
           </div>
@@ -113,18 +118,20 @@ export function Designer() {
           <b>{totalLabel}</b>
         </button>
         {PANELS.map((p) => (
-          <button key={p.id} className={`ptab ptab-${p.id} ${panel === p.id ? 'on' : ''}`} onClick={() => setPanel(panel === p.id ? null : p.id)}>
+          <button key={p.id} className={`ptab ptab-${p.id} ${shown === p.id ? 'on' : ''}`} onClick={() => setPanel(panel === p.id ? null : p.id)}>
             <span className="ico">{p.icon}</span>
             <span className="lbl">{p.label}</span>
           </button>
         ))}
       </nav>
 
-      <aside className={`sheet ${panel ? 'open' : ''}`} aria-hidden={!panel}>
-        {panel && (
+      {picker && <TemplatePicker firstVisit={firstVisit && !useDesign.getState().design.stories.some((s) => s.walls.length)} />}
+
+      <aside className={`sheet ${panel ? 'open' : ''}`} aria-hidden={!shown}>
+        {shown && (
           <>
             <button className="sheet-close" onClick={() => setPanel(null)} aria-label="Close panel">×</button>
-            {panelBody(panel)}
+            {panelBody(shown)}
           </>
         )}
       </aside>

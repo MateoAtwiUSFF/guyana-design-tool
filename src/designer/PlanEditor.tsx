@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FURNITURE, OPENING_DEFAULTS, ROOM_TYPES } from '../model/catalog';
 import { uid } from '../model/factory';
 import { dist, pointAlong, samePt, storyBounds, wallLength } from '../model/geometry';
-import type { Design, Pt, Story, Wall } from '../model/types';
+import { DIR_VEC, stairGeometry } from '../model/levels';
+import type { Design, Pt, Stair, Story, Wall } from '../model/types';
 import { currentStory, useDesign } from '../state/design-store';
 
 const SNAP_FT = 0.5;
@@ -29,6 +30,8 @@ type Drag =
   | { kind: 'endpoint'; from: Pt }
   | { kind: 'furniture'; id: string; offset: Pt }
   | { kind: 'roomMove'; id: string; offset: Pt }
+  | { kind: 'area'; target: 'porch' | 'carport'; a: Pt; b: Pt }
+  | { kind: 'move'; target: 'porch' | 'carport' | 'stair'; id: string; offset: Pt }
   | { kind: 'opening'; id: string }
   | null;
 
@@ -132,6 +135,9 @@ export function PlanEditor() {
     setChain([]);
   };
 
+  const visibleStairs = (design.stairs ?? []).filter((s) => (s.from < 0 ? storyIndex === 0 : s.from === storyIndex || s.from + 1 === storyIndex));
+  const visibleCarports = storyIndex === 0 ? design.carports ?? [] : [];
+
   const hitTest = (p: Pt) => {
     const tol = 12 / vb.scale;
     for (const o of story.openings) {
@@ -142,8 +148,18 @@ export function PlanEditor() {
       const c = FURNITURE[f.kind];
       if (Math.abs(p.x - f.x) < c.w / 2 && Math.abs(p.y - f.y) < c.d / 2) return { kind: 'furniture' as const, id: f.id };
     }
+    for (const s of visibleStairs) {
+      const r = stairGeometry(design, s).rect;
+      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return { kind: 'stair' as const, id: s.id };
+    }
     const nw = nearestWall(story, p, tol);
     if (nw) return { kind: 'wall' as const, id: nw.wall.id };
+    for (const r of story.porches ?? []) {
+      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return { kind: 'porch' as const, id: r.id };
+    }
+    for (const r of visibleCarports) {
+      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return { kind: 'carport' as const, id: r.id };
+    }
     for (const r of [...story.rooms].reverse()) {
       if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return { kind: 'room' as const, id: r.id };
     }
@@ -195,6 +211,23 @@ export function PlanEditor() {
         select({ kind: 'opening', id });
         return;
       }
+      case 'porch':
+      case 'carport': {
+        const p = snap(raw);
+        setDrag({ kind: 'area', target: tool.kind, a: p, b: p });
+        return;
+      }
+      case 'stair': {
+        const p = snap(raw);
+        const id = uid('stair');
+        const above = storyIndex < design.stories.length - 1;
+        const from = above ? storyIndex : storyIndex === 0 ? -1 : storyIndex - 1;
+        change((d) => {
+          d.stairs = [...(d.stairs ?? []), { id, x: p.x, y: p.y, widthFt: from < 0 ? 4 : 3.5, dir: 's', from }];
+        });
+        select({ kind: 'stair', id });
+        return;
+      }
       case 'furniture': {
         const p = snap(raw);
         const id = uid('f');
@@ -225,6 +258,15 @@ export function PlanEditor() {
           const r = story.rooms.find((x) => x.id === hit.id)!;
           checkpoint();
           setDrag({ kind: 'roomMove', id: hit.id, offset: { x: raw.x - r.x, y: raw.y - r.y } });
+        } else if (hit?.kind === 'porch' || hit?.kind === 'carport' || hit?.kind === 'stair') {
+          const obj =
+            hit.kind === 'porch' ? story.porches?.find((x) => x.id === hit.id)
+              : hit.kind === 'carport' ? design.carports?.find((x) => x.id === hit.id)
+                : design.stairs?.find((x) => x.id === hit.id);
+          if (obj) {
+            checkpoint();
+            setDrag({ kind: 'move', target: hit.kind, id: hit.id, offset: { x: raw.x - obj.x, y: raw.y - obj.y } });
+          }
         } else if (hit?.kind === 'opening') {
           checkpoint();
           setDrag({ kind: 'opening', id: hit.id });
@@ -294,6 +336,21 @@ export function PlanEditor() {
           }
         });
         return;
+      case 'area':
+        setDrag({ ...drag, b: snap(raw) });
+        return;
+      case 'move': {
+        const nx = Math.round((raw.x - drag.offset.x) * 2) / 2;
+        const ny = Math.round((raw.y - drag.offset.y) * 2) / 2;
+        replace((d) => {
+          const obj =
+            drag.target === 'porch' ? d.stories[storyIndex]!.porches?.find((x) => x.id === drag.id)
+              : drag.target === 'carport' ? d.carports?.find((x) => x.id === drag.id)
+                : d.stairs?.find((x) => x.id === drag.id);
+          if (obj) { obj.x = nx; obj.y = ny; }
+        });
+        return;
+      }
       case 'roomMove':
         replace((d) => {
           const r = d.stories[storyIndex]!.rooms.find((x) => x.id === drag.id);
@@ -345,6 +402,24 @@ export function PlanEditor() {
             const pts = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
             pts.forEach((p, i) => st.walls.push({ id: uid('wall'), a: p, b: pts[(i + 1) % 4]!, exterior: true }));
           });
+        }
+        break;
+      }
+      case 'area': {
+        const { a, b, target } = drag;
+        const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+        if (w >= 3 && h >= 3) {
+          const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+          const id = uid(target);
+          change((d) => {
+            if (target === 'porch') {
+              const st = d.stories[storyIndex]!;
+              st.porches = [...(st.porches ?? []), { id, x, y, w, h, roof: 'lean-to', pitch: 3, railing: d.foundation === 'raised' || storyIndex > 0 }];
+            } else {
+              d.carports = [...(d.carports ?? []), { id, x, y, w, h }];
+            }
+          });
+          select({ kind: target, id });
         }
         break;
       }
@@ -409,6 +484,20 @@ export function PlanEditor() {
         <g transform={transform}>
           <Grid vb={vb} size={size} />
           {below && <Ghost story={below} px={px} />}
+          {visibleCarports.map((c) => (
+            <g key={c.id}>
+              <rect x={c.x} y={c.y} width={c.w} height={c.h} className="carport" strokeWidth={(selection?.id === c.id ? 3 : 1.5) * px} stroke={selection?.id === c.id ? 'var(--accent)' : '#8a939c'} strokeDasharray={`${8 * px} ${5 * px}`} />
+              <text x={c.x + c.w / 2} y={c.y + c.h / 2 + 4 * px} fontSize={12 * px} textAnchor="middle" className="room-sub">Carport</text>
+            </g>
+          ))}
+          {(story.porches ?? []).map((p) => (
+            <g key={p.id}>
+              <rect x={p.x} y={p.y} width={p.w} height={p.h} className="porch" strokeWidth={(selection?.id === p.id ? 3 : 1.5) * px} stroke={selection?.id === p.id ? 'var(--accent)' : '#a08463'} />
+              <text x={p.x + p.w / 2} y={p.y + p.h / 2 + 4 * px} fontSize={12 * px} textAnchor="middle" className="room-label">
+                {storyIndex === 0 ? (design.foundation === 'raised' ? 'Gallery' : 'Porch') : 'Balcony'}
+              </text>
+            </g>
+          ))}
           {story.rooms.map((r) => (
             <g key={r.id}>
               <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={ROOM_TYPES[r.type].color} opacity={0.85}
@@ -422,6 +511,7 @@ export function PlanEditor() {
           {story.walls.map((w) => (
             <WallShape key={w.id} wall={w} story={story} px={px} selected={selection?.id === w.id} selectedOpening={selection?.kind === 'opening' ? selection.id : null} />
           ))}
+          {visibleStairs.map((s) => <StairPlan key={s.id} design={design} stair={s} px={px} selected={selection?.id === s.id} ghost={s.from >= 0 && s.from + 1 === storyIndex} />)}
           {story.furniture.map((f) => {
             const c = FURNITURE[f.kind];
             return (
@@ -445,7 +535,7 @@ export function PlanEditor() {
             </>
           )}
           {tool.kind === 'wall' && cursor && <circle cx={cursor.x} cy={cursor.y} r={5 * px} className="cursor-pt" />}
-          {drag && (drag.kind === 'rect' || drag.kind === 'room') && (
+          {drag && (drag.kind === 'rect' || drag.kind === 'room' || drag.kind === 'area') && (
             <>
               <rect x={Math.min(drag.a.x, drag.b.x)} y={Math.min(drag.a.y, drag.b.y)} width={Math.abs(drag.b.x - drag.a.x)} height={Math.abs(drag.b.y - drag.a.y)} className="draft-rect" strokeWidth={2 * px} />
               <Dim a={{ x: Math.min(drag.a.x, drag.b.x), y: Math.min(drag.a.y, drag.b.y) }} b={{ x: Math.max(drag.a.x, drag.b.x), y: Math.min(drag.a.y, drag.b.y) }} px={px} />
@@ -466,6 +556,9 @@ export function PlanEditor() {
         </div>
       )}
       {tool.kind === 'rect' && <div className="plan-hint">Drag from one corner of the house to the other.</div>}
+      {tool.kind === 'porch' && <div className="plan-hint">Drag along a wall to add a {storyIndex === 0 ? (design.foundation === 'raised' ? 'gallery' : 'porch') : 'balcony'}.</div>}
+      {tool.kind === 'carport' && <div className="plan-hint">Drag to place the carport beside the house.</div>}
+      {tool.kind === 'stair' && <div className="plan-hint">Tap where the top of the stair is. Turn it in the panel that opens.</div>}
       {tool.kind === 'room' && <div className="plan-hint">Drag to mark the {ROOM_TYPES[tool.room].label.toLowerCase()}.</div>}
       {tool.kind === 'opening' && <div className="plan-hint">Tap a wall to add a {tool.opening}.</div>}
       {tool.kind === 'furniture' && <div className="plan-hint">Tap to place the {FURNITURE[tool.furniture].label.toLowerCase()}.</div>}
@@ -492,6 +585,9 @@ export const deleteFromStory = (d: Design, storyIndex: number, sel: NonNullable<
     st.openings = st.openings.filter((o) => o.wallId !== sel.id);
   } else if (sel.kind === 'opening') st.openings = st.openings.filter((o) => o.id !== sel.id);
   else if (sel.kind === 'room') st.rooms = st.rooms.filter((r) => r.id !== sel.id);
+  else if (sel.kind === 'porch') st.porches = (st.porches ?? []).filter((p) => p.id !== sel.id);
+  else if (sel.kind === 'stair') d.stairs = (d.stairs ?? []).filter((s) => s.id !== sel.id);
+  else if (sel.kind === 'carport') d.carports = (d.carports ?? []).filter((c) => c.id !== sel.id);
   else st.furniture = st.furniture.filter((f) => f.id !== sel.id);
 };
 
@@ -577,6 +673,31 @@ function WallShape({ wall, story, px, selected, selectedOpening }: { wall: Wall;
           {fmtLen(L)}
         </text>
       )}
+    </g>
+  );
+}
+
+function StairPlan({ design, stair, px, selected, ghost }: { design: Design; stair: Stair; px: number; selected: boolean; ghost: boolean }) {
+  const g = stairGeometry(design, stair);
+  const v = DIR_VEC[stair.dir];
+  const n = { x: -v.y, y: v.x };
+  const hw = stair.widthFt / 2;
+  const lines = [];
+  for (let k = 1; k < g.risers; k++) {
+    const t = (k * g.run) / g.risers;
+    const c = { x: stair.x + v.x * t, y: stair.y + v.y * t };
+    lines.push(<line key={k} x1={c.x - n.x * hw} y1={c.y - n.y * hw} x2={c.x + n.x * hw} y2={c.y + n.y * hw} stroke="#7b8794" strokeWidth={1 * px} />);
+  }
+  // Arrow points UP the stair (toward the top edge).
+  const tip = { x: stair.x + v.x * 0.6, y: stair.y + v.y * 0.6 };
+  const tail = { x: stair.x + v.x * (g.run - 0.6), y: stair.y + v.y * (g.run - 0.6) };
+  return (
+    <g opacity={ghost ? 0.45 : 1}>
+      <rect x={g.rect.x} y={g.rect.y} width={g.rect.w} height={g.rect.h} fill="#fff" stroke={selected ? 'var(--accent)' : '#55606b'} strokeWidth={(selected ? 3 : 1.5) * px} />
+      {lines}
+      <line x1={tail.x} y1={tail.y} x2={tip.x} y2={tip.y} stroke="#2b3540" strokeWidth={1.5 * px} />
+      <circle cx={tip.x} cy={tip.y} r={3 * px} fill="#2b3540" />
+      <text x={tail.x + n.x * (hw + 0.8)} y={tail.y + n.y * (hw + 0.8)} fontSize={9 * px} textAnchor="middle" className="room-sub">{stair.from < 0 ? 'up' : ghost ? 'down' : 'up'}</text>
     </g>
   );
 }

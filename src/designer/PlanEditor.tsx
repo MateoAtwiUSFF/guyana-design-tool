@@ -7,7 +7,7 @@ import { dist, pointAlong, pointInPolygon, roomArea, roomCenter, roomPolygon, sa
 import { stairGeometry } from '../model/levels';
 import { snapPoint } from './snapping';
 import type { Design, Pt, Stair, Story, Wall } from '../model/types';
-import { currentStory, useDesign } from '../state/design-store';
+import { currentStory, useDesign, useEditMode } from '../state/design-store';
 
 const fmtLen = (ft: number) => {
   const inches = Math.round(ft * 12);
@@ -106,6 +106,7 @@ export function PlanEditor() {
   // Fingers get wider snapping than a mouse; zooming out widens it further.
   const coarse = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches, []);
   const [guide, setGuide] = useState<{ a: Pt; b: Pt } | null>(null);
+  const editMode = useEditMode();
   const allEndpoints = useMemo(() => story.walls.flatMap((w) => [w.a, w.b]), [story]);
   /**
    * Snap a point. `anchor` is the fixed end of the line being drawn (locks
@@ -114,11 +115,19 @@ export function PlanEditor() {
    */
   const snap = (p: Pt, anchor: Pt | null = null, extra: Pt[] = [], skip: Pt | null = null): Pt => {
     const corners = [...allEndpoints, ...extra].filter((q) => !skip || !samePt(q, skip));
-    const r = snapPoint(p, { scale: vb.scale, coarse, corners, anchor });
+    const r = snapPoint(p, { scale: vb.scale, coarse, corners, anchor, angleStepDeg: editMode === 'simple' ? 15 : undefined });
     setGuide(r.guide);
     return r.p;
   };
-  const chainSnap = (p: Pt) => snap(p, chain[chain.length - 1] ?? null, chain);
+  const chainSnap = (p: Pt) => {
+    // Tapping near the first point always closes the shape, even off the 15° steps.
+    const first = chain[0];
+    if (first && chain.length >= 3 && dist(p, first) < (coarse ? 22 : 14) / vb.scale) {
+      setGuide(null);
+      return { ...first };
+    }
+    return snap(p, chain[chain.length - 1] ?? null, chain);
+  };
 
 
   const finishChain = (close: boolean) => {

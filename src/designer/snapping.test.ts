@@ -44,3 +44,36 @@ describe('zoom-aware snapping', () => {
     expect(r.p).toEqual({ x: 20, y: 30 });
   });
 });
+
+describe('simple mode: 15° steps', () => {
+  const opts = (scale: number) => ({ scale, coarse: true, corners: [], anchor: { x: 0, y: 0 }, angleStepDeg: 15 });
+  const at = (deg: number, len: number) => ({ x: len * Math.cos((deg * Math.PI) / 180), y: len * Math.sin((deg * Math.PI) / 180) });
+  const angleOf = (p: { x: number; y: number }) => (Math.atan2(p.y, p.x) * 180) / Math.PI;
+
+  it('locks every line to the nearest 15°, even zoomed in', () => {
+    for (const deg of [3, 22, 37, 52, 68, 100, 170, -40]) {
+      const r = snapPoint(at(deg, 20), opts(80));
+      const a = angleOf(r.p);
+      expect(Math.abs(a / 15 - Math.round(a / 15))).toBeLessThan(1e-6);
+      expect(Math.round(a)).toBe(Math.round(deg / 15) * 15);
+    }
+  });
+
+  it('snaps length along the locked line to the grid', () => {
+    const r = snapPoint(at(31, 13.3), opts(8)); // 2 ft grid zoomed out
+    expect(Math.hypot(r.p.x, r.p.y)).toBeCloseTo(14);
+    expect(Math.round(angleOf(r.p))).toBe(30);
+  });
+
+  it('a corner off the 15° line does not break the angle', () => {
+    const r = snapPoint({ x: 10, y: 1.5 }, { ...opts(20), corners: [{ x: 10, y: 1.6 }] });
+    const a = angleOf(r.p);
+    expect(Math.abs(a / 15 - Math.round(a / 15))).toBeLessThan(1e-6);
+    expect(r.p).not.toEqual({ x: 10, y: 1.6 });
+  });
+
+  it('finishes exactly on a corner that lies on the locked line', () => {
+    const r = snapPoint({ x: 9.6, y: 0.3 }, { ...opts(20), corners: [{ x: 10, y: 0 }] });
+    expect(r.p).toEqual({ x: 10, y: 0 });
+  });
+});

@@ -34,6 +34,11 @@ export interface SnapOptions {
   corners: ReadonlyArray<Pt>;
   /** The fixed end of the line being drawn or dragged. */
   anchor?: Pt | null;
+  /**
+   * Simple mode: every line is locked to a multiple of this angle (degrees),
+   * at any zoom. Length still snaps to the grid.
+   */
+  angleStepDeg?: number;
 }
 
 const AXES = [
@@ -64,10 +69,42 @@ export const snapPoint = (raw: Pt, o: SnapOptions): SnapResult => {
     const d = Math.hypot(q.x - raw.x, q.y - raw.y);
     if (d < bestD) { best = q; bestD = d; }
   }
-  if (best) return { p: { ...best }, guide: null };
+  if (best && !(o.anchor && o.angleStepDeg)) return { p: { ...best }, guide: null };
+
+  const a = o.anchor;
+  // 2a. Simple mode: always lock to the nearest angle step (e.g. 15°).
+  if (a && o.angleStepDeg) {
+    const dx = raw.x - a.x, dy = raw.y - a.y;
+    if (Math.hypot(dx, dy) > 0.05) {
+      const stepRad = (o.angleStepDeg * Math.PI) / 180;
+      const ang = Math.round(Math.atan2(dy, dx) / stepRad) * stepRad;
+      const u = { x: Math.cos(ang), y: Math.sin(ang) };
+      // Clean up floating point so 90° is exactly vertical.
+      if (Math.abs(u.x) < 1e-9) u.x = 0;
+      if (Math.abs(u.y) < 1e-9) u.y = 0;
+      const along = Math.max(0, dx * u.x + dy * u.y);
+      let L = g(along);
+      // Finish exactly on an existing corner that lies on the locked line.
+      let onCorner: Pt | null = null;
+      for (const q of o.corners) {
+        const t = (q.x - a.x) * u.x + (q.y - a.y) * u.y;
+        const off = Math.abs((q.x - a.x) * u.y - (q.y - a.y) * u.x);
+        if (t > 0.05 && off < 0.05 && Math.abs(t - along) < cornerTol) { L = t; onCorner = q; break; }
+      }
+      const p = onCorner ? { ...onCorner } : { x: a.x + u.x * L, y: a.y + u.y * L };
+      // Straight lines also line up with corners across the room.
+      if (!onCorner && (u.x === 0 || u.y === 0)) {
+        for (const q of o.corners) {
+          if (u.y === 0 && Math.abs(q.x - p.x) < cornerTol) { p.x = q.x; break; }
+          if (u.x === 0 && Math.abs(q.y - p.y) < cornerTol) { p.y = q.y; break; }
+        }
+      }
+      const far = Math.max(L, 1) * 4 + 40;
+      return { p, guide: { a: { x: a.x - u.x * far, y: a.y - u.y * far }, b: { x: a.x + u.x * far, y: a.y + u.y * far } } };
+    }
+  }
 
   // 2. Lock the line to horizontal / vertical (or, more narrowly, 45°).
-  const a = o.anchor;
   if (a) {
     const dx = raw.x - a.x, dy = raw.y - a.y;
     const len = Math.hypot(dx, dy);

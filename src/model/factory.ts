@@ -29,12 +29,13 @@ export const newDesign = (settings: Settings = DEFAULT_SETTINGS): Design => ({
   foundation: 'slab',
   roof: { type: 'gable', pitch: 5, overhangFt: 1.5, parapetFt: 3, ridgeAxis: 'auto' },
   finishes: {
-    siding: settings.finishes.siding[0]?.id ?? '',
-    sidingColor: settings.finishes.siding[0]?.defaultColor ?? '#eeeeee',
-    roofing: settings.finishes.roofing[0]?.id ?? '',
-    roofColor: settings.finishes.roofing[0]?.defaultColor ?? '#999999',
+    siding: settings.catalog.find((i) => i.category === 'siding')?.id ?? '',
+    sidingColor: settings.catalog.find((i) => i.category === 'siding')?.color ?? '#eeeeee',
+    roofing: settings.catalog.find((i) => i.category === 'roofing')?.id ?? '',
+    roofColor: settings.catalog.find((i) => i.category === 'roofing')?.color ?? '#999999',
     trimColor: settings.finishes.trimColors[0] ?? '#ffffff',
   },
+  specs: { trim: 'comfortable' },
   updatedAt: new Date().toISOString(),
 });
 

@@ -1,6 +1,7 @@
 // A compact way to describe a house plan, used by the starting designs.
 // Plans are in feet with the FRONT of the house at the bottom of the plan
 // (largest y), which is the side the 3D camera looks at first.
+import type { TrimTier } from '../estimator/catalog';
 import { DEFAULT_SETTINGS } from '../estimator/settings';
 import { FURNITURE } from '../model/catalog';
 import { emptyStory, rectWalls, uid } from '../model/factory';
@@ -42,6 +43,7 @@ export interface DesignSpec {
   roof: RoofDesign;
   finishes: Finishes;
   fretwork?: boolean;
+  trim?: TrimTier;
   stories: StorySpec[];
   stairs?: Omit<Stair, 'id'>[];
   carports?: Omit<Carport, 'id'>[];
@@ -123,6 +125,7 @@ export const buildDesign = (spec: DesignSpec, id: string): Design => {
     roof: spec.roof,
     finishes: spec.finishes,
     ...(spec.fretwork ? { fretwork: true } : {}),
+    specs: { trim: spec.trim ?? 'comfortable' },
     stairs: (spec.stairs ?? []).map((s) => ({ ...s, id: uid('stair') })),
     carports: (spec.carports ?? []).map((c) => ({ ...c, id: uid('carport') })),
     updatedAt: new Date().toISOString(),

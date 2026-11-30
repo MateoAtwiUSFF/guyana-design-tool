@@ -1,3 +1,5 @@
+import type { CatalogItem, SpecSlot, TrimTier } from '../estimator/catalog';
+
 // The building a user draws. Every length is in FEET, measured on the plan
 // (x to the east, y to the north). Story 0 is the ground floor.
 
@@ -12,6 +14,8 @@ export interface Wall {
   b: Pt;
   /** Exterior walls get siding outside and count toward the building outline. */
   exterior: boolean;
+  /** Advanced mode: a different outside finish on this wall (catalog id). */
+  siding?: string;
 }
 
 export type OpeningKind = 'window' | 'door';
@@ -36,7 +40,18 @@ export interface Opening {
 
 export type RoomType = 'bedroom' | 'bathroom' | 'kitchen' | 'living' | 'dining' | 'laundry' | 'garage' | 'other';
 
-/** A room is a labelled rectangle on the plan. */
+/** Advanced mode: materials chosen for one room's surfaces (catalog ids). */
+export interface RoomFinishes {
+  flooring?: string;
+  wallFinish?: string;
+  ceiling?: string;
+}
+
+/**
+ * A labelled room. Drawn rooms are rectangles; rooms found automatically
+ * from the walls (simple mode) also carry their exact outline in `poly`,
+ * with x, y, w, h as its bounding box.
+ */
 export interface Room {
   id: string;
   name: string;
@@ -45,6 +60,10 @@ export interface Room {
   y: number;
   w: number;
   h: number;
+  poly?: Pt[];
+  /** Created from the walls; follows them as they change. */
+  auto?: boolean;
+  finishes?: RoomFinishes;
 }
 
 export type FurnitureKind =
@@ -174,7 +193,13 @@ export interface Design {
   finishes: Finishes;
   /** Decorative fretwork on galleries, eaves and over doors (classic style). */
   fretwork?: boolean;
+  /** Trim level and (advanced) material choices for the whole house. */
+  specs?: DesignSpecs;
+  /** Advanced mode: materials the user added, with their own prices. */
+  customMaterials?: CatalogItem[];
   stairs?: Stair[];
   carports?: Carport[];
   updatedAt: string;
 }
+
+export type DesignSpecs = { trim: TrimTier } & Partial<Record<SpecSlot, string>>;

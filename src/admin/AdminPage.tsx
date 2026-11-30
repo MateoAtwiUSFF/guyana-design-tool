@@ -1,9 +1,9 @@
 // Admin: every estimator input, editable. Money is entered in USD and shown
 // in both USD and GYD.
-import { Fragment, useMemo, useRef } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
+import { CATEGORY_LABELS, type CatalogCategory, type CatalogItem, SLOT_CATEGORY, SLOT_LABELS, type SpecSlot, TRIM_TIERS } from '../estimator/catalog';
 import { estimate, perSqft } from '../estimator/estimate';
 import { formatGyd, formatUsd, usd } from '../estimator/money';
-import type { FinishOption } from '../estimator/settings';
 import { steelPricePerLft } from '../estimator/steel';
 import { sampleDesign } from '../model/factory';
 import { parseSettings, useSettings } from '../state/settings-store';
@@ -272,10 +272,23 @@ export function AdminPage() {
             {n({ label: 'Raised piers labour', kind: 'usd', value: settings.foundation.raisedPiersLaborUsdPerSqft, onChange: (v) => u((s) => { s.foundation.raisedPiersLaborUsdPerSqft = v; }), help: 'per sq ft' })}
           </Card>
 
-          <Card title="Exterior finishes">
-            <FinishTable title="Siding" rows={settings.finishes.siding} rate={rate} onChange={(fn) => u((s) => fn(s.finishes.siding))} />
-            <FinishTable title="Roofing" rows={settings.finishes.roofing} rate={rate} onChange={(fn) => u((s) => fn(s.finishes.roofing))} />
+          <Card title="Price database" note="Every material the takeoff can put on a surface. Material price is per purchase unit; labour is per sq ft (or each). 'Covers' is how many sq ft one purchase unit covers (1 when priced per sq ft). Siding and roofing options here are what clients choose from.">
+            <PriceDatabase rate={rate} />
             <Text label="Trim colours (comma separated)" value={settings.finishes.trimColors.join(', ')} onChange={(v) => u((s) => { s.finishes.trimColors = v.split(',').map((x) => x.trim()).filter(Boolean); })} />
+          </Card>
+
+          <Card title="Finish levels" note="What each level (Pleasant / Comfortable / Extensive) puts on each surface. Clients in simple mode only choose the level; advanced users can override any surface.">
+            <TrimLevels />
+          </Card>
+
+          <Card title="Concrete block comparison" note="Clients see what the same house would cost in concrete block with concrete floors. It swaps steel walls, framed floors and outside cladding for block walls, plaster and concrete slabs, on heavier foundations.">
+            {n({ label: 'Block wall material', kind: 'usd', value: settings.concreteBlock.blockWallMaterialUsdPerSqft, onChange: (v) => u((s) => { s.concreteBlock.blockWallMaterialUsdPerSqft = v; }), help: 'per sq ft of wall, incl. columns, beams, steel' })}
+            {n({ label: 'Block wall labour', kind: 'usd', value: settings.concreteBlock.blockWallLaborUsdPerSqft, onChange: (v) => u((s) => { s.concreteBlock.blockWallLaborUsdPerSqft = v; }), help: 'per sq ft of wall' })}
+            {n({ label: 'Outside plaster material', kind: 'usd', value: settings.concreteBlock.plasterMaterialUsdPerSqft, onChange: (v) => u((s) => { s.concreteBlock.plasterMaterialUsdPerSqft = v; }), help: 'per sq ft' })}
+            {n({ label: 'Outside plaster labour', kind: 'usd', value: settings.concreteBlock.plasterLaborUsdPerSqft, onChange: (v) => u((s) => { s.concreteBlock.plasterLaborUsdPerSqft = v; }), help: 'per sq ft' })}
+            {n({ label: 'Concrete floor slab material', kind: 'usd', value: settings.concreteBlock.concreteFloorMaterialUsdPerSqft, onChange: (v) => u((s) => { s.concreteBlock.concreteFloorMaterialUsdPerSqft = v; }), help: 'per sq ft, upper and raised floors' })}
+            {n({ label: 'Concrete floor slab labour', kind: 'usd', value: settings.concreteBlock.concreteFloorLaborUsdPerSqft, onChange: (v) => u((s) => { s.concreteBlock.concreteFloorLaborUsdPerSqft = v; }), help: 'per sq ft' })}
+            {n({ label: 'Foundation factor', value: settings.concreteBlock.foundationFactor, step: 0.1, onChange: (v) => u((s) => { s.concreteBlock.foundationFactor = v; }), help: 'block houses need heavier foundations: × the steel-house foundation cost' })}
           </Card>
 
           <Card title="Windows and doors">
@@ -292,23 +305,11 @@ export function AdminPage() {
             {n({ label: 'Window material', kind: 'usd', value: settings.openings.windowMaterialUsdPerSqft, onChange: (v) => u((s) => { s.openings.windowMaterialUsdPerSqft = v; }), help: 'per sq ft of window' })}
             {n({ label: 'Window install', kind: 'usd', value: settings.openings.windowInstallUsdEach, onChange: (v) => u((s) => { s.openings.windowInstallUsdEach = v; }), help: 'each' })}
             {n({ label: 'Exterior door', kind: 'usd', value: settings.openings.exteriorDoorMaterialUsdEach, onChange: (v) => u((s) => { s.openings.exteriorDoorMaterialUsdEach = v; }), help: 'material, each' })}
-            {n({ label: 'Interior door', kind: 'usd', value: settings.openings.interiorDoorMaterialUsdEach, onChange: (v) => u((s) => { s.openings.interiorDoorMaterialUsdEach = v; }), help: 'material, each' })}
             {n({ label: 'Door install', kind: 'usd', value: settings.openings.doorInstallUsdEach, onChange: (v) => u((s) => { s.openings.doorInstallUsdEach = v; }), help: 'each' })}
-          </Card>
-
-          <Card title="Interior (per sq ft)">
-            {([
-              ['drywallMaterialUsdPerSqft', 'Drywall material'], ['drywallLaborUsdPerSqft', 'Drywall labour'],
-              ['paintMaterialUsdPerSqft', 'Paint material'], ['paintLaborUsdPerSqft', 'Paint labour'],
-              ['insulationMaterialUsdPerSqft', 'Insulation material'], ['insulationLaborUsdPerSqft', 'Insulation labour'],
-              ['flooringMaterialUsdPerSqft', 'Floor tile material'], ['flooringLaborUsdPerSqft', 'Floor tile labour'],
-            ] as const).map(([k, label]) => n({ label, kind: 'usd', value: settings.interior[k], onChange: (v) => u((s) => { s.interior[k] = v; }) }))}
           </Card>
 
           <Card title="Allowances">
             {([
-              ['bathroomMaterialUsd', 'Bathroom fixtures material', 'each bathroom'], ['bathroomLaborUsd', 'Bathroom labour', 'each bathroom'],
-              ['kitchenMaterialUsd', 'Kitchen material', 'each kitchen'], ['kitchenLaborUsd', 'Kitchen labour', 'each kitchen'],
               ['electricalMaterialUsdPerSqft', 'Electrical material', 'per sq ft of floor'], ['electricalLaborUsdPerSqft', 'Electrical labour', 'per sq ft of floor'],
               ['plumbingMaterialUsdPerSqft', 'Plumbing material', 'per sq ft of floor'], ['plumbingLaborUsdPerSqft', 'Plumbing labour', 'per sq ft of floor'],
               ['waterStorageUsd', 'Water tank and pump', 'per house; 0 leaves it out'], ['septicUsd', 'Septic and soakaway', 'per house; 0 leaves it out'],
@@ -340,6 +341,7 @@ export function AdminPage() {
               <>
                 <div className="big">{formatGyd(preview.totalUsd, rate)}</div>
                 <div className="muted">{formatUsd(preview.totalUsd)} · {formatGyd(perSqft(preview), rate)} ({formatUsd(perSqft(preview))}) per sq ft</div>
+                {preview.concreteBlock && <div className="small">Concrete block version: {formatGyd(preview.concreteBlock.totalUsd, rate)} ({formatUsd(preview.concreteBlock.totalUsd)})</div>}
                 <table className="atable compact">
                   <thead><tr><th /><th>USD</th><th>GYD</th></tr></thead>
                   <tbody>
@@ -389,29 +391,103 @@ function AddGauge({ onAdd }: { onAdd: (mil: string) => void }) {
   );
 }
 
-function FinishTable({ title, rows, rate, onChange }: { title: string; rows: FinishOption[]; rate: number; onChange: (fn: (rows: FinishOption[]) => void) => void }) {
+const CATS = Object.keys(CATEGORY_LABELS) as CatalogCategory[];
+
+function PriceDatabase({ rate }: { rate: number }) {
+  const settings = useSettings((s) => s.settings);
+  const { update } = useSettings.getState();
+  const [cat, setCat] = useState<CatalogCategory | 'all'>('all');
+  const [q, setQ] = useState('');
+  const rows = settings.catalog
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => (cat === 'all' || item.category === cat) && item.name.toLowerCase().includes(q.toLowerCase()));
+  const set = (index: number, fn: (i: CatalogItem) => void) => update((s) => fn(s.catalog[index]!));
+  const used = new Set(TRIM_TIERS.flatMap((t) => Object.values(settings.trimTiers[t]).filter((v): v is string => typeof v === 'string')));
   return (
     <>
-      <h4>{title}</h4>
+      <div className="row" style={{ marginBottom: 8 }}>
+        <select value={cat} onChange={(e) => setCat(e.target.value as CatalogCategory | 'all')}>
+          <option value="all">All categories ({settings.catalog.length})</option>
+          {CATS.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]} ({settings.catalog.filter((i) => i.category === c).length})</option>)}
+        </select>
+        <input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
       <table className="atable">
-        <thead><tr><th>Name</th><th>Material $/sq ft</th><th>Labour $/sq ft</th><th>GYD total/sq ft</th><th>Colour</th><th /></tr></thead>
+        <thead>
+          <tr><th>Name / note</th><th>Category</th><th>Measured per</th><th>Buy unit</th><th>Covers</th><th>Material US$ / unit</th><th>Labour US$ / measure</th><th>Waste %</th><th>GYD</th><th /></tr>
+        </thead>
         <tbody>
-          {rows.map((r, i) => (
-            <tr key={r.id}>
+          {rows.map(({ item, index }) => (
+            <tr key={item.id}>
               <td>
-                <input value={r.name} onChange={(e) => onChange((x) => { x[i]!.name = e.target.value; })} />
-                <input className="small" value={r.note} placeholder="Note shown to clients" onChange={(e) => onChange((x) => { x[i]!.note = e.target.value; })} />
+                <input value={item.name} onChange={(e) => set(index, (i) => { i.name = e.target.value; })} />
+                <input className="small" value={item.note} placeholder="Note shown to clients" onChange={(e) => set(index, (i) => { i.note = e.target.value; })} />
+                <code className="small muted">{item.id}</code>
               </td>
-              <td><input type="number" step={0.05} value={r.materialUsdPerSqft} onChange={(e) => onChange((x) => { x[i]!.materialUsdPerSqft = Number(e.target.value); })} /></td>
-              <td><input type="number" step={0.05} value={r.laborUsdPerSqft} onChange={(e) => onChange((x) => { x[i]!.laborUsdPerSqft = Number(e.target.value); })} /></td>
-              <td className="gyd">{formatGyd(usd(r.materialUsdPerSqft + r.laborUsdPerSqft || 0), rate)}</td>
-              <td><input type="color" value={r.defaultColor} onChange={(e) => onChange((x) => { x[i]!.defaultColor = e.target.value; })} /></td>
-              <td><button className="x" onClick={() => onChange((x) => { x.splice(i, 1); })}>×</button></td>
+              <td>
+                <select value={item.category} onChange={(e) => set(index, (i) => { i.category = e.target.value as CatalogCategory; })}>
+                  {CATS.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+                </select>
+                {(item.category === 'siding' || item.category === 'roofing') && <input type="color" value={item.color ?? '#dddddd'} onChange={(e) => set(index, (i) => { i.color = e.target.value; })} />}
+              </td>
+              <td>
+                <select value={item.measure} onChange={(e) => set(index, (i) => { i.measure = e.target.value as CatalogItem['measure']; })}>
+                  <option value="sqft">sq ft</option><option value="lft">lin ft</option><option value="each">each</option>
+                </select>
+              </td>
+              <td><input value={item.unit} onChange={(e) => set(index, (i) => { i.unit = e.target.value; })} /></td>
+              <td><input type="number" step={0.5} value={item.coverage} onChange={(e) => set(index, (i) => { i.coverage = Number(e.target.value) || 1; })} /></td>
+              <td><input type="number" step={0.05} value={item.materialUsd} onChange={(e) => set(index, (i) => { i.materialUsd = Number(e.target.value); })} /></td>
+              <td><input type="number" step={0.05} value={item.laborUsd} onChange={(e) => set(index, (i) => { i.laborUsd = Number(e.target.value); })} /></td>
+              <td><input type="number" step={1} value={Math.round(item.wastePct * 100)} onChange={(e) => set(index, (i) => { i.wastePct = Number(e.target.value) / 100; })} /></td>
+              <td className="gyd">{formatGyd(usd(item.materialUsd || 0), rate)}<br /><span className="muted">+{formatGyd(usd(item.laborUsd || 0), rate)} lab.</span></td>
+              <td>
+                <button className="x" disabled={used.has(item.id)} title={used.has(item.id) ? 'Used by a finish level: change the level first' : 'Remove'}
+                  onClick={() => update((s) => { s.catalog.splice(index, 1); })}>×</button>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <button className="btn ghost small" onClick={() => onChange((x) => { x.push({ id: `opt-${Date.now()}`, name: 'New option', materialUsdPerSqft: 1, laborUsdPerSqft: 1, note: '', defaultColor: '#dddddd' }); })}>+ Add {title.toLowerCase()} option</button>
+      <button className="btn ghost small" onClick={() => update((s) => {
+        const category = cat === 'all' ? 'flooring' : cat;
+        s.catalog.push({ id: `item-${Date.now().toString(36)}`, name: 'New material', category, measure: ['interior-door', 'kitchen', 'bathroom'].includes(category) ? 'each' : 'sqft', unit: 'sq ft', coverage: 1, materialUsd: 1, laborUsd: 1, wastePct: 0.08, note: '' });
+      })}>+ Add material</button>
     </>
+  );
+}
+
+function TrimLevels() {
+  const settings = useSettings((s) => s.settings);
+  const { update } = useSettings.getState();
+  const slots = Object.keys(SLOT_LABELS) as SpecSlot[];
+  return (
+    <table className="atable">
+      <thead>
+        <tr><th>Surface</th>{TRIM_TIERS.map((t) => <th key={t}><input value={settings.trimTiers[t].label} onChange={(e) => update((s) => { s.trimTiers[t].label = e.target.value; })} /></th>)}</tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Description</td>
+          {TRIM_TIERS.map((t) => <td key={t}><input value={settings.trimTiers[t].description} onChange={(e) => update((s) => { s.trimTiers[t].description = e.target.value; })} /></td>)}
+        </tr>
+        {slots.map((slot) => (
+          <tr key={slot}>
+            <td>{SLOT_LABELS[slot]}</td>
+            {TRIM_TIERS.map((t) => (
+              <td key={t}>
+                <select value={settings.trimTiers[t][slot]} onChange={(e) => update((s) => { s.trimTiers[t][slot] = e.target.value; })}>
+                  {settings.catalog.filter((i) => i.category === SLOT_CATEGORY[slot]).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                </select>
+              </td>
+            ))}
+          </tr>
+        ))}
+        <tr>
+          <td>Electrical and plumbing ×</td>
+          {TRIM_TIERS.map((t) => <td key={t}><input type="number" step={0.05} value={settings.trimTiers[t].servicesFactor} onChange={(e) => update((s) => { s.trimTiers[t].servicesFactor = Number(e.target.value); })} /></td>)}
+        </tr>
+      </tbody>
+    </table>
   );
 }

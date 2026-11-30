@@ -1,5 +1,6 @@
 // The ten starting designs, from docs/house-specs.md: the five CH&PA house
 // sizes, each in a Modern and a Classic Guyanese style.
+import type { TrimTier } from '../estimator/catalog';
 import type { Design, Finishes } from '../model/types';
 import { type DesignSpec, type StorySpec, buildDesign, flipStorySpec } from './builder';
 
@@ -524,8 +525,16 @@ const bottomHouseFinished: DesignSpec = {
   ],
 };
 
+const TRIM_BY_CATEGORY: Record<string, TrimTier> = {
+  'Low Income': 'pleasant',
+  'Moderate Income': 'pleasant',
+  'Middle Income': 'comfortable',
+  'High Income': 'comfortable',
+  'Young Professional': 'extensive',
+};
+
 const t = (id: string, spec: DesignSpec, info: Omit<TemplateInfo, 'id' | 'name' | 'build'>): TemplateInfo => ({
-  id, name: spec.name, ...info, build: () => buildDesign(spec, `${id}_${Date.now().toString(36)}`),
+  id, name: spec.name, ...info, build: () => buildDesign({ ...spec, trim: TRIM_BY_CATEGORY[info.category] }, `${id}_${Date.now().toString(36)}`),
 });
 
 export const TEMPLATES: TemplateInfo[] = [

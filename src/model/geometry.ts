@@ -1,5 +1,5 @@
 // Plan geometry in feet.
-import type { Opening, Pt, Story, Wall } from './types';
+import type { Opening, Pt, Room, Story, Wall } from './types';
 
 export const EPS = 0.05; // feet; points closer than this are the same point
 
@@ -288,3 +288,36 @@ export const columnPositions = (
 
 export const columnCount = (sides: ExposedRect['sides'], r: { x: number; y: number; w: number; h: number }, spacing: number) =>
   columnPositions(sides, r, spacing).length;
+
+/** A room's outline: its exact shape if it has one, else its rectangle. */
+export const roomPolygon = (r: Room): Pt[] =>
+  r.poly && r.poly.length >= 3
+    ? r.poly
+    : [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
+
+export const roomArea = (r: Room): number => (r.poly && r.poly.length >= 3 ? polygonArea(r.poly) : r.w * r.h);
+
+export const roomPerimeter = (r: Room): number => {
+  const p = roomPolygon(r);
+  return p.reduce((s, a, i) => s + dist(a, p[(i + 1) % p.length]!), 0);
+};
+
+/** A point inside the room for its label (the centroid, or a nearby inside point). */
+export const roomCenter = (r: Room): Pt => {
+  const p = roomPolygon(r);
+  if (!r.poly) return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < p.length; i++) {
+    const u = p[i]!, v = p[(i + 1) % p.length]!;
+    const f = u.x * v.y - v.x * u.y;
+    a += f; cx += (u.x + v.x) * f; cy += (u.y + v.y) * f;
+  }
+  const c = a ? { x: cx / (3 * a), y: cy / (3 * a) } : p[0]!;
+  if (pointInPolygon(c, p)) return c;
+  // Concave shape: use the middle of the first triangle that lies inside.
+  for (let i = 1; i < p.length - 1; i++) {
+    const m = { x: (p[0]!.x + p[i]!.x + p[i + 1]!.x) / 3, y: (p[0]!.y + p[i]!.y + p[i + 1]!.y) / 3 };
+    if (pointInPolygon(m, p)) return m;
+  }
+  return c;
+};

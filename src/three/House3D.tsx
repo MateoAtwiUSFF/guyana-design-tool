@@ -3,8 +3,8 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { FURNITURE, ROOM_TYPES } from '../model/catalog';
 import { DEFAULT_COVER } from '../model/factory';
-import { type ExposedRect, exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, shedHighSide, storyBounds, wallLength } from '../model/geometry';
-import type { Design, Opening, Pt, Story, Wall } from '../model/types';
+import { type ExposedRect, exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, roomPolygon, shedHighSide, storyBounds, wallLength } from '../model/geometry';
+import type { Design, Opening, Pt, Room, Story, Wall } from '../model/types';
 import { type RectSide, pitchedRoof, shedRoof } from './roof-geometry';
 import { Extras3D } from './Extras3D';
 import { OpeningFill } from './Opening3D';
@@ -53,12 +53,7 @@ function StoryMeshes({ design, story, index }: { design: Design; story: Story; i
   return (
     <group>
       <Floor story={story} y={y0} />
-      {story.rooms.map((r) => (
-        <mesh key={r.id} position={[r.x + r.w / 2, y0 + 0.02, r.y + r.h / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[r.w, r.h]} />
-          <meshStandardMaterial color={ROOM_TYPES[r.type].color} roughness={0.9} />
-        </mesh>
-      ))}
+      {story.rooms.map((r) => <RoomFloor key={r.id} room={r} y={y0 + 0.02} />)}
       {story.walls.map((w) => (
         <WallMesh key={w.id} design={design} wall={w} openings={story.openings.filter((o) => o.wallId === w.id)} y0={y0} rim={index > 0} poly={poly} />
       ))}
@@ -72,6 +67,20 @@ function StoryMeshes({ design, story, index }: { design: Design; story: Story; i
         );
       })}
     </group>
+  );
+}
+
+function RoomFloor({ room, y }: { room: Room; y: number }) {
+  const geom = useMemo(() => {
+    const shape = new THREE.Shape(roomPolygon(room).map((p) => new THREE.Vector2(p.x, -p.y)));
+    const g = new THREE.ShapeGeometry(shape);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, [room]);
+  return (
+    <mesh geometry={geom} position={[0, y, 0]} receiveShadow>
+      <meshStandardMaterial color={ROOM_TYPES[room.type].color} roughness={0.9} />
+    </mesh>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FURNITURE, ROOM_TYPES } from '../model/catalog';
 import type { FurnitureKind, RoomType } from '../model/types';
-import { type Tool, useDesign } from '../state/design-store';
+import { type Tool, useDesign, useEditMode } from '../state/design-store';
 
 const same = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -9,6 +9,7 @@ export function Toolbar() {
   const tool = useDesign((s) => s.tool);
   const setTool = useDesign((s) => s.setTool);
   const [menu, setMenu] = useState<null | 'room' | 'furniture'>(null);
+  const mode = useEditMode();
 
   const btn = (t: Tool, icon: string, label: string) => (
     <button className={`tool ${same(tool, t) ? 'on' : ''}`} onClick={() => { setTool(t); setMenu(null); }} title={label}>
@@ -37,6 +38,15 @@ export function Toolbar() {
           ))}
         </div>
       )}
+      {mode === 'simple' ? (
+      <div className="toolbar" role="toolbar" aria-label="Drawing tools">
+        {btn({ kind: 'select' }, '👆', 'Select')}
+        {btn({ kind: 'wall', exterior: true }, '▬', 'Walls')}
+        {btn({ kind: 'rect' }, '⬜', 'Box')}
+        {btn({ kind: 'opening', opening: 'window' }, '🪟', 'Window')}
+        {btn({ kind: 'opening', opening: 'door' }, '🚪', 'Door')}
+      </div>
+      ) : (
       <div className="toolbar" role="toolbar" aria-label="Drawing tools">
         {btn({ kind: 'select' }, '👆', 'Select')}
         {btn({ kind: 'rect' }, '⬜', 'House')}
@@ -56,6 +66,7 @@ export function Toolbar() {
           <span className="lbl">{tool.kind === 'furniture' ? FURNITURE[tool.furniture].label : 'Furnish'} ▾</span>
         </button>
       </div>
+      )}
     </div>
   );
 }

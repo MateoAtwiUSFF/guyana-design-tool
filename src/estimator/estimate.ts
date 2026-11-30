@@ -18,7 +18,10 @@ import {
 } from '../model/geometry';
 import type { Design, Story } from '../model/types';
 import { type Money, ZERO, sum, usd } from './money';
+import { buyFor } from './catalog';
 import type { Settings } from './settings';
+import { roofingItem, trimOf } from './specs';
+import { type BuyInfo, surfaceLines } from './surfaces';
 import { steelPricePerLft } from './steel';
 import {
   type PartTotal,
@@ -41,6 +44,8 @@ export interface EstimateLine {
   laborUsd: Money;
   /** Plain-language explanation of how the line was worked out. */
   explain: string;
+  /** For the materials list: what to buy (price-database lines). */
+  buy?: BuyInfo;
 }
 
 export type SectionId = 'framing' | 'foundation' | 'other';
@@ -77,6 +82,8 @@ export interface Estimate {
   materialUsd: Money;
   laborUsd: Money;
   totalUsd: Money;
+  /** The same house built with concrete block walls and concrete floors. */
+  concreteBlock: { totalUsd: Money; explain: string[] } | null;
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -110,6 +117,18 @@ export const trussRate = (settings: Settings, span: number): number => {
 
 const fmtFt = (n: number) => `${r1(n)} ft`;
 
+/** A roofing line priced from the price database. */
+const roofingLine = (settings: Settings, design: Design, id: string, label: string, area: number, explain: string): EstimateLine | null => {
+  const item = roofingItem(settings, design);
+  if (!item || area <= 0) return null;
+  const b = buyFor(item, area);
+  return {
+    id, label: `${label}: ${item.name}`, qty: r1(area), unit: 'sq ft',
+    materialUsd: usd(b.material), laborUsd: usd(b.labor), explain,
+    buy: { item: item.name, qty: b.qty, unit: item.unit, unitPriceUsd: usd(item.materialUsd) },
+  };
+};
+
 /** Plan area of a roof including its overhang on every side. */
 const roofPlanArea = (story: Story, overhangFt: number) =>
   footprintArea(story) + exteriorPerimeter(story) * overhangFt + 4 * overhangFt * overhangFt;
@@ -126,6 +145,7 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     materialUsd: ZERO,
     laborUsd: ZERO,
     totalUsd: ZERO,
+    concreteBlock: null,
   };
   if (stories.length === 0) return { ...empty, messages: ['Draw some walls to see an estimate.'] };
   const d: Design = { ...design, stories };
@@ -318,14 +338,8 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
       materialUsd: framingMat, laborUsd: framingLab,
       explain: `The part of floor ${i + 1} not covered by floor ${i + 2} gets its own roof (${notes.join('; ')}).`,
     });
-    const roofOpt = settings.finishes.roofing.find((o) => o.id === d.finishes.roofing) ?? settings.finishes.roofing[0];
-    if (roofOpt) {
-      lowerFinishLines.push({
-        id: `lower-roofing-${i}`, label: `Lower roofing, floor ${i + 1}: ${roofOpt.name}`, qty: r1(roofingArea), unit: 'sq ft',
-        ...perUnit(roofingArea, roofOpt.materialUsdPerSqft, roofOpt.laborUsdPerSqft),
-        explain: 'Roof surface over the lower roof, including overhang at the building edge.',
-      });
-    }
+    const lr = roofingLine(settings, d, `lower-roofing-${i}`, `Lower roofing, floor ${i + 1}`, roofingArea, 'Roof surface over the lower roof, including overhang at the building edge.');
+    if (lr) lowerFinishLines.push(lr);
   });
 
   // ── FOUNDATION ─────────────────────────────────────────────────────────
@@ -356,7 +370,7 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
   const otherLines: EstimateLine[] = [];
   const H = d.wallHeightFt;
   let extGross = 0, extOpen = 0, intWallOneSide = 0, intOpen = 0;
-  let windowArea = 0, windows = 0, extDoors = 0, intDoors = 0, bathrooms = 0, kitchens = 0;
+  let windowArea = 0, windows = 0, extDoors = 0;
   let windowMaterial = ZERO, extDoorMaterial = ZERO;
   const styleCounts: Record<string, number> = {};
   const op = settings.openings;
@@ -381,35 +395,20 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
               : o.style === 'double' ? usd(op.exteriorDoorMaterialUsdEach).mul(op.doubleDoorFactor)
                 : usd(op.exteriorDoorMaterialUsdEach),
           );
-        } else intDoors++;
+        }
       }
     }
-    bathrooms += st.rooms.filter((r) => r.type === 'bathroom').length;
-    kitchens += st.rooms.filter((r) => r.type === 'kitchen').length;
   }
   const topSpan = roofSpan(d, top);
   const gableArea = d.roof.type === 'gable' ? topSpan * roofRise(d, topSpan) : 0; // two triangles
   const parapetArea = d.roof.type === 'flat' ? exteriorPerimeter(top) * d.roof.parapetFt : 0;
-  const sidingArea = Math.max(0, extGross - extOpen) + gableArea + parapetArea;
 
-  const siding = settings.finishes.siding.find((s) => s.id === d.finishes.siding) ?? settings.finishes.siding[0];
-  if (siding) {
-    otherLines.push({
-      id: 'siding', label: `Exterior: ${siding.name}`, qty: r1(sidingArea), unit: 'sq ft',
-      ...perUnit(sidingArea, siding.materialUsdPerSqft, siding.laborUsdPerSqft),
-      explain: 'Outside face of exterior walls, less windows and doors, plus gable ends or parapets.',
-    });
-  }
-  const roofing = settings.finishes.roofing.find((s) => s.id === d.finishes.roofing) ?? settings.finishes.roofing[0];
-  if (roofing) {
+  {
     const pitched = d.roof.type !== 'flat';
     const slope = pitched ? Math.sqrt(1 + (d.roof.pitch / 12) ** 2) : 1;
     const area = (pitched ? roofPlanArea(top, d.roof.overhangFt) : footprintArea(top)) * slope;
-    otherLines.push({
-      id: 'roofing', label: `Roofing: ${roofing.name}`, qty: r1(area), unit: 'sq ft',
-      ...perUnit(area, roofing.materialUsdPerSqft, roofing.laborUsdPerSqft),
-      explain: pitched ? `Roof surface including overhang; a ${d.roof.pitch}/12 pitch adds ${Math.round((slope - 1) * 100)}% over the plan area.` : 'Flat roof surface.',
-    });
+    const rl = roofingLine(settings, d, 'roofing', 'Roofing', area, pitched ? `Roof surface including overhang; a ${d.roof.pitch}/12 pitch adds ${Math.round((slope - 1) * 100)}% over the plan area.` : 'Flat roof surface.');
+    if (rl) otherLines.push(rl);
   }
   if (windows) {
     const styles = Object.entries(styleCounts).map(([k, n]) => `${n} ${k}`).join(', ');
@@ -421,24 +420,17 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     });
   }
   if (extDoors) otherLines.push({ id: 'ext-doors', label: 'Exterior doors', qty: extDoors, unit: 'each', materialUsd: extDoorMaterial, laborUsd: usd(op.doorInstallUsdEach).mul(extDoors), explain: 'Doors in exterior walls; double and glass sliding doors cost more.' });
-  if (intDoors) otherLines.push({ id: 'int-doors', label: 'Interior doors', qty: intDoors, unit: 'each', ...perUnit(intDoors, op.interiorDoorMaterialUsdEach, op.doorInstallUsdEach), explain: 'Doors in interior walls.' });
 
-  const it = settings.interior;
-  const ceilings = floorAreaSqft;
-  const drywall = Math.max(0, extGross - extOpen) + Math.max(0, 2 * intWallOneSide - 2 * intOpen) + ceilings;
-  otherLines.push({ id: 'drywall', label: 'Drywall (walls and ceilings)', qty: r1(drywall), unit: 'sq ft', ...perUnit(drywall, it.drywallMaterialUsdPerSqft, it.drywallLaborUsdPerSqft), explain: 'Inside face of exterior walls, both sides of interior walls, and every ceiling.' });
-  otherLines.push({ id: 'paint', label: 'Interior paint', qty: r1(drywall), unit: 'sq ft', ...perUnit(drywall, it.paintMaterialUsdPerSqft, it.paintLaborUsdPerSqft), explain: 'Same area as the drywall.' });
-  const insul = Math.max(0, extGross - extOpen) + footprintArea(top);
-  otherLines.push({ id: 'insulation', label: 'Insulation', qty: r1(insul), unit: 'sq ft', ...perUnit(insul, it.insulationMaterialUsdPerSqft, it.insulationLaborUsdPerSqft), explain: 'Exterior walls and the top ceiling. Keeps the heat out and quiets rain on the roof.' });
-  otherLines.push({ id: 'flooring', label: 'Floor tile', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, it.flooringMaterialUsdPerSqft, it.flooringLaborUsdPerSqft), explain: 'Every floor.' });
+  // Every surface, room by room, priced from the price database.
+  otherLines.push(...surfaceLines(settings, d, stories, { extraSidingSqft: gableArea + parapetArea, topCeilingSqft: footprintArea(top) }));
 
   otherLines.push(...lowerFinishLines);
 
   const al = settings.allowances;
-  otherLines.push({ id: 'electrical', label: 'Electrical', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, al.electricalMaterialUsdPerSqft, al.electricalLaborUsdPerSqft), explain: 'Allowance by floor area: panel, wiring, outlets and lights.' });
-  otherLines.push({ id: 'plumbing', label: 'Plumbing', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, al.plumbingMaterialUsdPerSqft, al.plumbingLaborUsdPerSqft), explain: 'Allowance by floor area: supply and drain piping.' });
-  if (bathrooms) otherLines.push({ id: 'bathrooms', label: 'Bathroom fixtures', qty: bathrooms, unit: 'each', ...perUnit(bathrooms, al.bathroomMaterialUsd, al.bathroomLaborUsd), explain: 'Toilet, sink and shower for each bathroom you placed.' });
-  if (kitchens) otherLines.push({ id: 'kitchens', label: 'Kitchen', qty: kitchens, unit: 'each', ...perUnit(kitchens, al.kitchenMaterialUsd, al.kitchenLaborUsd), explain: 'Cabinets, countertop and sink allowance.' });
+  const sf = settings.trimTiers[trimOf(d)]?.servicesFactor ?? 1;
+  const tierName = settings.trimTiers[trimOf(d)]?.label ?? '';
+  otherLines.push({ id: 'electrical', label: 'Electrical', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, al.electricalMaterialUsdPerSqft * sf, al.electricalLaborUsdPerSqft * sf), explain: `Allowance by floor area: panel, wiring, outlets and lights (${tierName} level).` });
+  otherLines.push({ id: 'plumbing', label: 'Plumbing', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, al.plumbingMaterialUsdPerSqft * sf, al.plumbingLaborUsdPerSqft * sf), explain: `Allowance by floor area: supply and drain piping (${tierName} level).` });
   if (al.waterStorageUsd > 0) otherLines.push({ id: 'water', label: 'Water tank and pump', qty: 1, unit: 'each', materialUsd: usd(al.waterStorageUsd), laborUsd: ZERO, explain: 'Allowance per house.' });
   if (al.septicUsd > 0) otherLines.push({ id: 'septic', label: 'Septic tank and soakaway', qty: 1, unit: 'each', materialUsd: usd(al.septicUsd), laborUsd: ZERO, explain: 'Allowance per house.' });
 
@@ -475,11 +467,9 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
           : floorSystemRate(settings, Math.min(p.w, p.h));
         const m = usd(roofSys.rate).mul(area);
         framingLines.push({ id: `porch-roof-${p.id}`, label: `${label} roof framing`, qty: r1(area), unit: 'sq ft', materialUsd: m, laborUsd: m.mul(roofSys.laborPct), explain: p.roof === 'lean-to' ? `Lean-to roof spanning ${fmtFt(depth)} from the house: $${roofSys.rate}/sq ft.` : `Flat roof: ${roofSys.kind} at $${roofSys.rate}/sq ft.` });
-        const ro = settings.finishes.roofing.find((o) => o.id === d.finishes.roofing) ?? settings.finishes.roofing[0];
-        if (ro) {
-          const ra = area * (p.roof === 'lean-to' ? Math.sqrt(1 + (p.pitch / 12) ** 2) : 1);
-          otherLines.push({ id: `porch-roofing-${p.id}`, label: `${label} roofing`, qty: r1(ra), unit: 'sq ft', ...perUnit(ra, ro.materialUsdPerSqft, ro.laborUsdPerSqft), explain: `${ro.name} over the ${label.toLowerCase()}.` });
-        }
+        const ra = area * (p.roof === 'lean-to' ? Math.sqrt(1 + (p.pitch / 12) ** 2) : 1);
+        const prl = roofingLine(settings, d, `porch-roofing-${p.id}`, `${label} roofing`, ra, `Roofing over the ${label.toLowerCase()}.`);
+        if (prl) otherLines.push(prl);
       }
     }
   });
@@ -516,8 +506,8 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     const area = c.w * c.h;
     framingLines.push({ id: `carport-${c.id}`, label: 'Carport structure', qty: r1(area), unit: 'sq ft', ...perUnit(area, cp.structureMaterialUsdPerSqft, cp.structureLaborUsdPerSqft), explain: 'Steel posts, beams and a flat roof frame.' });
     if (cp.slabMaterialUsdPerSqft > 0) foundationLines.push({ id: `carport-slab-${c.id}`, label: 'Carport slab', qty: r1(area), unit: 'sq ft', ...perUnit(area, cp.slabMaterialUsdPerSqft, cp.slabLaborUsdPerSqft), explain: 'Concrete parking slab.' });
-    const ro = settings.finishes.roofing.find((o) => o.id === d.finishes.roofing) ?? settings.finishes.roofing[0];
-    if (ro) otherLines.push({ id: `carport-roofing-${c.id}`, label: 'Carport roofing', qty: r1(area), unit: 'sq ft', ...perUnit(area, ro.materialUsdPerSqft, ro.laborUsdPerSqft), explain: `${ro.name} on the carport.` });
+    const crl = roofingLine(settings, d, `carport-roofing-${c.id}`, 'Carport roofing', area, 'Roofing on the carport.');
+    if (crl) otherLines.push(crl);
   }
 
   const sections = [
@@ -539,6 +529,36 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
 
   const materialUsd = sum(sections.map((s) => s.materialUsd));
   const laborUsd = sum(sections.map((s) => s.laborUsd));
+  const totalUsd = materialUsd.plus(laborUsd);
+
+  // The same house in concrete block with concrete floors: swap the steel
+  // walls, framed floors and outside cladding for block walls (plastered
+  // outside) and suspended concrete slabs, on heavier foundations.
+  const cb = settings.concreteBlock;
+  const lineTotal = (l: EstimateLine) => l.materialUsd.plus(l.laborUsd);
+  const steelWalls = sum(framingLines.filter((l) => l.id.startsWith('walls-') || l.id === 'roof-walls').map(lineTotal));
+  const framedFloors = framingLines.filter((l) => l.id.startsWith('floor-'));
+  const framedFloorCost = sum(framedFloors.map(lineTotal));
+  const framedFloorArea = framedFloors.reduce((a, l) => a + l.qty, 0);
+  const cladding = sum(otherLines.filter((l) => l.id.startsWith('siding-')).map(lineTotal));
+  const extNetArea = Math.max(0, extGross - extOpen) + gableArea + parapetArea;
+  const blockArea = extGross + gableArea + parapetArea + intWallOneSide;
+  const blockWalls = usd(cb.blockWallMaterialUsdPerSqft + cb.blockWallLaborUsdPerSqft).mul(blockArea);
+  const plaster = usd(cb.plasterMaterialUsdPerSqft + cb.plasterLaborUsdPerSqft).mul(extNetArea);
+  const slabs = usd(cb.concreteFloorMaterialUsdPerSqft + cb.concreteFloorLaborUsdPerSqft).mul(framedFloorArea);
+  const foundationTotal = sections[1]!.totalUsd;
+  const extraFoundation = foundationTotal.mul(Math.max(0, cb.foundationFactor - 1));
+  const blockTotal = totalUsd.minus(steelWalls).minus(framedFloorCost).minus(cladding).plus(blockWalls).plus(plaster).plus(slabs).plus(extraFoundation);
+  const concreteBlock = {
+    totalUsd: blockTotal,
+    explain: [
+      `${Math.round(blockArea).toLocaleString()} sq ft of block walls with columns and beams instead of steel framing`,
+      `Plaster render outside instead of cladding`,
+      ...(framedFloorArea > 0 ? [`${Math.round(framedFloorArea).toLocaleString()} sq ft of concrete floor slab instead of framed floors`] : []),
+      `Heavier foundations (×${cb.foundationFactor})`,
+    ],
+  };
+
   return {
     status: 'ok',
     messages: [],
@@ -548,7 +568,8 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     stats,
     materialUsd,
     laborUsd,
-    totalUsd: materialUsd.plus(laborUsd),
+    totalUsd,
+    concreteBlock,
   };
 };
 

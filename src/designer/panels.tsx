@@ -4,6 +4,7 @@ import type { Estimate } from '../estimator/estimate';
 import { perSqft } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
 import type { Settings } from '../estimator/settings';
+import { itemsOf } from '../estimator/specs';
 import { DEFAULT_COVER } from '../model/factory';
 import { exposedRects } from '../model/geometry';
 import type { RoofType } from '../model/types';
@@ -132,8 +133,8 @@ export function FinishesPanel({ settings }: { settings: Settings }) {
       <h2>Exterior finishes</h2>
       <h3>Walls</h3>
       <div className="options">
-        {settings.finishes.siding.map((o) => (
-          <button key={o.id} className={`option ${f.siding === o.id ? 'on' : ''}`} onClick={() => set((x) => { x.siding = o.id; x.sidingColor = o.defaultColor; })}>
+        {itemsOf(settings, design, 'siding').map((o) => (
+          <button key={o.id} className={`option ${f.siding === o.id ? 'on' : ''}`} onClick={() => set((x) => { x.siding = o.id; if (o.color) x.sidingColor = o.color; })}>
             <b>{o.name}</b>
             <span className="muted small">{o.note}</span>
           </button>
@@ -142,8 +143,8 @@ export function FinishesPanel({ settings }: { settings: Settings }) {
       <Swatches colors={palette} value={f.sidingColor} onPick={(c) => set((x) => { x.sidingColor = c; })} />
       <h3>Roof</h3>
       <div className="options">
-        {settings.finishes.roofing.map((o) => (
-          <button key={o.id} className={`option ${f.roofing === o.id ? 'on' : ''}`} onClick={() => set((x) => { x.roofing = o.id; x.roofColor = o.defaultColor; })}>
+        {itemsOf(settings, design, 'roofing').map((o) => (
+          <button key={o.id} className={`option ${f.roofing === o.id ? 'on' : ''}`} onClick={() => set((x) => { x.roofing = o.id; if (o.color) x.roofColor = o.color; })}>
             <b>{o.name}</b>
             <span className="muted small">{o.note}</span>
           </button>
@@ -189,8 +190,9 @@ export function EstimatePanel({ estimate: e, settings }: { estimate: Estimate; s
   }
   return (
     <div className="panel">
-      <h2>Cost estimate</h2>
+      <h2>Estimated price</h2>
       <div className="total-card">
+        <div className="est-label">Estimate · steel frame</div>
         <div className="big">{fmt(e.totalUsd)}</div>
         <div className="muted small">
           {Math.round(e.stats.floorAreaSqft).toLocaleString()} sq ft · {fmt(perSqft(e))} per sq ft · {e.stats.stories} {e.stats.stories === 1 ? 'story' : 'stories'}
@@ -199,7 +201,23 @@ export function EstimatePanel({ estimate: e, settings }: { estimate: Estimate; s
           <span>Material <b>{fmt(e.materialUsd)}</b></span>
           <span>Labour <b>{fmt(e.laborUsd)}</b></span>
         </div>
+        <div className="subject">Subject to contractor: this is an estimate, not a quote.</div>
       </div>
+      {e.concreteBlock && (
+        <div className="compare-card">
+          <div className="small muted">The same house in concrete block with concrete floors</div>
+          <div className="compare-row">
+            <b>About {fmt(e.concreteBlock.totalUsd)}</b>
+            {e.concreteBlock.totalUsd.gt(e.totalUsd) && (
+              <span className="save">Steel saves about {fmt(e.concreteBlock.totalUsd.minus(e.totalUsd))}</span>
+            )}
+          </div>
+          <details>
+            <summary className="small">How this is worked out</summary>
+            <ul className="small muted">{e.concreteBlock.explain.map((x) => <li key={x}>{x}</li>)}</ul>
+          </details>
+        </div>
+      )}
       {e.sections.map((s) => (
         <section key={s.id} className="est-section">
           <button className="est-head" onClick={() => setOpen(open === s.id ? null : s.id)} aria-expanded={open === s.id}>
@@ -250,7 +268,7 @@ export function EstimatePanel({ estimate: e, settings }: { estimate: Estimate; s
           )}
         </section>
       ))}
-      <p className="muted small">This is a starting estimate, not a quote. Prices change; land, permits and site work are not included. Talk to Frames and Supplies (Guyana) for a firm price.</p>
+      <p className="muted small"><b>All prices are estimates, subject to contractor.</b> Prices change; land, permits, site work and VAT are not included. Talk to Frames and Supplies (Guyana) or your contractor for a firm price.</p>
     </div>
   );
 }
@@ -301,7 +319,7 @@ export function SharePanel({ estimate, settings }: { estimate: Estimate; setting
     return () => { alive = false; };
   }, [design]);
   const text = useMemo(
-    () => `I designed my house: ${Math.round(estimate.stats.floorAreaSqft)} sq ft${estimate.status === 'ok' ? `, about ${formatGyd(estimate.totalUsd, settings.currency.gydPerUsd)}` : ''}.`,
+    () => `I designed my house: ${Math.round(estimate.stats.floorAreaSqft)} sq ft${estimate.status === 'ok' ? `, estimated at ${formatGyd(estimate.totalUsd, settings.currency.gydPerUsd)} (subject to contractor)` : ''}.`,
     [estimate, settings],
   );
   return (

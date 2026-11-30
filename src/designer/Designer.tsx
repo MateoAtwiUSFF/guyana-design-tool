@@ -1,21 +1,23 @@
 // The design app: header, floor tabs, 2D plan or 3D view, tools, and panels.
 // Mobile: panels open as a bottom sheet. Desktop: panels sit on the right.
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { estimate as runEstimate } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
-import { useDesign } from '../state/design-store';
+import { useDesign, useEditMode } from '../state/design-store';
 import { useSettings } from '../state/settings-store';
 import { Inspector } from './Inspector';
 import { EstimatePanel, FinishesPanel, LearnPanel, RoofPanel, SharePanel } from './panels';
 import { PlanEditor } from './PlanEditor';
+import { BomModal, SpecsPanel } from './SpecsPanel';
 import { TemplatePicker } from './TemplatePicker';
 import { Toolbar } from './Toolbar';
 
 const View3D = lazy(() => import('../three/View3D').then((m) => ({ default: m.View3D })));
 
-type PanelId = 'cost' | 'roof' | 'finishes' | 'learn' | 'share';
+type PanelId = 'cost' | 'specs' | 'roof' | 'finishes' | 'learn' | 'share';
 const PANELS: { id: PanelId; label: string; icon: string }[] = [
   { id: 'cost', label: 'Cost', icon: 'G$' },
+  { id: 'specs', label: 'Finish', icon: '✨' },
   { id: 'roof', label: 'Roof', icon: '⌂' },
   { id: 'finishes', label: 'Colours', icon: '🎨' },
   { id: 'learn', label: 'Learn', icon: '🎓' },
@@ -34,6 +36,18 @@ export function Designer() {
   const [menu, setMenu] = useState(false);
   const picker = useDesign((s) => s.picker);
   const [firstVisit] = useState(() => useDesign.getState().picker);
+  const mode = useEditMode();
+  const chosenMode = useDesign((s) => s.mode);
+  const [bomOpen, setBomOpen] = useState(false);
+
+  // Phones (narrow screens) always use simple mode.
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 899px)');
+    const apply = () => useDesign.getState().setForcedSimple(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
 
   // On desktop the side column always shows a panel (cost by default).
   const isDesktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 900px)').matches;
@@ -46,6 +60,7 @@ export function Designer() {
   const panelBody = (id: PanelId) => {
     switch (id) {
       case 'cost': return <EstimatePanel estimate={est} settings={settings} />;
+      case 'specs': return <SpecsPanel settings={settings} onOpenBom={() => setBomOpen(true)} />;
       case 'roof': return <RoofPanel />;
       case 'finishes': return <FinishesPanel settings={settings} />;
       case 'learn': return <LearnPanel settings={settings} />;
@@ -68,12 +83,20 @@ export function Designer() {
             <button className={view === '2d' ? 'on' : ''} onClick={() => setView('2d')}>2D</button>
             <button className={view === '3d' ? 'on' : ''} onClick={() => setView('3d')}>3D</button>
           </div>
+          {isDesktop && (
+            <div className="seg view-toggle mode-toggle" title="Advanced mode: choose every material and get the full materials list">
+              <button className={chosenMode === 'simple' ? 'on' : ''} onClick={() => useDesign.getState().setMode('simple')}>Simple</button>
+              <button className={chosenMode === 'advanced' ? 'on' : ''} onClick={() => useDesign.getState().setMode('advanced')}>Advanced</button>
+            </div>
+          )}
           <button onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu}>☰</button>
         </div>
         {menu && (
           <div className="menu card" onClick={() => setMenu(false)}>
             <button onClick={() => useDesign.getState().setPicker(true)}>New design…</button>
             <button onClick={() => setPanel('share')}>Share</button>
+            {mode === 'advanced' && <button onClick={() => setBomOpen(true)}>Materials list…</button>}
+            {!isDesktop && <span className="menu-note">Advanced mode (every material, the materials list) is on the computer version.</span>}
             <a href={settings.education.websiteUrl} target="_blank" rel="noreferrer">guyanaframe.com</a>
           </div>
         )}
@@ -114,9 +137,15 @@ export function Designer() {
 
       <nav className="panel-tabs">
         <button className="total-pill" onClick={() => setPanel(panel === 'cost' ? null : 'cost')}>
-          <span className="muted small">Estimate</span>
+          <span className="muted small">Estimate · subject to contractor</span>
           <b>{totalLabel}</b>
         </button>
+        {mode === 'advanced' && (
+          <button className="ptab" onClick={() => setBomOpen(true)}>
+            <span className="ico">📋</span>
+            <span className="lbl">Materials</span>
+          </button>
+        )}
         {PANELS.map((p) => (
           <button key={p.id} className={`ptab ptab-${p.id} ${shown === p.id ? 'on' : ''}`} onClick={() => setPanel(panel === p.id ? null : p.id)}>
             <span className="ico">{p.icon}</span>
@@ -125,6 +154,7 @@ export function Designer() {
         ))}
       </nav>
 
+      {bomOpen && est.status === 'ok' && <BomModal estimate={est} settings={settings} name={design.name} onClose={() => setBomOpen(false)} />}
       {picker && <TemplatePicker firstVisit={firstVisit && !useDesign.getState().design.stories.some((s) => s.walls.length)} />}
 
       <aside className={`sheet ${panel ? 'open' : ''}`} aria-hidden={!shown}>

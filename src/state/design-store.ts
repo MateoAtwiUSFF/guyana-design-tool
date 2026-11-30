@@ -1,6 +1,7 @@
 // The design being edited, with undo/redo. Autosaved to this browser so work
 // is never lost without an account; saving to the cloud asks for login.
 import { create } from 'zustand';
+import { applySimpleRules } from '../model/faces';
 import { emptyStory, newDesign } from '../model/factory';
 import type { Design, FurnitureKind, OpeningKind, RoomType } from '../model/types';
 
@@ -28,6 +29,7 @@ export type Selection =
   | null;
 
 export type ViewMode = '2d' | '3d';
+export type EditMode = 'simple' | 'advanced';
 
 interface DesignState {
   design: Design;
@@ -37,6 +39,11 @@ interface DesignState {
   view: ViewMode;
   /** The start screen with the ready-made designs. */
   picker: boolean;
+  /** The user's chosen mode (desktop). Phones always use simple mode. */
+  mode: EditMode;
+  forcedSimple: boolean;
+  setMode: (m: EditMode) => void;
+  setForcedSimple: (v: boolean) => void;
   setPicker: (open: boolean) => void;
   past: Design[];
   future: Design[];
@@ -81,6 +88,22 @@ const autosave = (d: Design) => {
 };
 
 const MAX_HISTORY = 100;
+const MODE_KEY = 'gdt.mode';
+const loadMode = (): EditMode => {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'advanced' ? 'advanced' : 'simple';
+  } catch {
+    return 'simple';
+  }
+};
+
+/** In simple mode, walls decide inside/outside and rooms by themselves. */
+const withSimpleRules = (prev: Design, next: Design): Design => {
+  next.stories = next.stories.map((st, i) =>
+    JSON.stringify(st.walls) === JSON.stringify(prev.stories[i]?.walls) ? st : applySimpleRules(st),
+  );
+  return next;
+};
 
 export const useDesign = create<DesignState>((set, get) => ({
   design: saved ?? newDesign(),
@@ -88,6 +111,13 @@ export const useDesign = create<DesignState>((set, get) => ({
   // New visitors start on the picker.
   picker: !saved,
   setPicker: (picker) => set({ picker }),
+  mode: loadMode(),
+  forcedSimple: false,
+  setMode: (mode) => {
+    try { localStorage.setItem(MODE_KEY, mode); } catch { /* ignore */ }
+    set({ mode, tool: { kind: 'select' }, selection: null });
+  },
+  setForcedSimple: (forcedSimple) => set({ forcedSimple }),
   tool: { kind: 'select' },
   selection: null,
   view: '2d',
@@ -95,15 +125,18 @@ export const useDesign = create<DesignState>((set, get) => ({
   future: [],
   change: (fn) => {
     const prev = get().design;
-    const next = structuredClone(prev);
+    let next = structuredClone(prev);
     fn(next);
+    if (effectiveMode(get()) === 'simple') next = withSimpleRules(prev, next);
     next.updatedAt = new Date().toISOString();
     autosave(next);
     set({ design: next, past: [...get().past, prev].slice(-MAX_HISTORY), future: [] });
   },
   replace: (fn) => {
-    const next = structuredClone(get().design);
+    const prev = get().design;
+    let next = structuredClone(prev);
     fn(next);
+    if (effectiveMode(get()) === 'simple') next = withSimpleRules(prev, next);
     next.updatedAt = new Date().toISOString();
     autosave(next);
     set({ design: next });
@@ -156,3 +189,6 @@ export const useDesign = create<DesignState>((set, get) => ({
 
 export const currentStory = (s: Pick<DesignState, 'design' | 'storyIndex'>) =>
   s.design.stories[s.storyIndex] ?? s.design.stories[0]!;
+
+export const effectiveMode = (s: Pick<DesignState, 'mode' | 'forcedSimple'>): EditMode => (s.forcedSimple ? 'simple' : s.mode);
+export const useEditMode = (): EditMode => useDesign((s) => effectiveMode(s));

@@ -36,6 +36,7 @@ export function SharedView() {
         </Suspense>
       </main>
       <div className="shared-foot">
+        <span className="muted small">Estimate · subject to contractor </span>
         <b>{est.status === 'ok' ? formatGyd(est.totalUsd, settings.currency.gydPerUsd) : 'Needs engineering'}</b>
         <span className="muted small"> · {Math.round(est.stats.floorAreaSqft)} sq ft · {design.stories.length} {design.stories.length === 1 ? 'story' : 'stories'}</span>
       </div>

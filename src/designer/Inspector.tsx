@@ -2,7 +2,11 @@
 import { ROOM_TYPES } from '../model/catalog';
 import { wallLength } from '../model/geometry';
 import type { Dir, DoorStyle, Porch, Room, RoomType, Stair, WindowStyle } from '../model/types';
-import { currentStory, useDesign } from '../state/design-store';
+import { CATEGORY_LABELS, type CatalogCategory } from '../estimator/catalog';
+import { itemsOf } from '../estimator/specs';
+import { roomArea } from '../model/geometry';
+import { currentStory, useDesign, useEditMode } from '../state/design-store';
+import { useSettings } from '../state/settings-store';
 import { deleteFromStory } from './PlanEditor';
 
 const ftIn = (ft: number) => `${Math.floor(ft)}' ${Math.round((ft % 1) * 12)}"`;
@@ -20,8 +24,25 @@ function Num({ label, value, onChange, step = 0.25, min = 0 }: { label: string; 
   );
 }
 
+/** A material picker for one surface; the first option keeps the default. */
+function MaterialSelect({ label, category, value, onChange, defaultName }: { label: string; category: CatalogCategory; value: string | undefined; onChange: (v: string | undefined) => void; defaultName: string }) {
+  const settings = useSettings((s) => s.settings);
+  const design = useDesign((s) => s.design);
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <select value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)}>
+        <option value="">Default ({defaultName})</option>
+        {itemsOf(settings, design, category).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
 export function Inspector() {
   const state = useDesign();
+  const mode = useEditMode();
+  const settings = useSettings((s) => s.settings);
   const { selection, storyIndex, change, select } = state;
   const story = currentStory(state);
   if (!selection) return null;
@@ -39,10 +60,20 @@ export function Inspector() {
     body = (
       <>
         <h3>{w.exterior ? 'Outside wall' : 'Inside wall'} · {ftIn(wallLength(w))}</h3>
-        <label className="field check">
-          <input type="checkbox" checked={w.exterior} onChange={(e) => edit((s) => { s.walls.find((x) => x.id === w.id)!.exterior = e.target.checked; })} />
-          <span>Outside wall (gets siding)</span>
-        </label>
+        {mode === 'advanced' ? (
+          <>
+            <label className="field check">
+              <input type="checkbox" checked={w.exterior} onChange={(e) => edit((s) => { s.walls.find((x) => x.id === w.id)!.exterior = e.target.checked; })} />
+              <span>Outside wall (gets cladding)</span>
+            </label>
+            {w.exterior && (
+              <MaterialSelect label="Outside finish on this wall" category="siding" value={w.siding} defaultName={CATEGORY_LABELS.siding.toLowerCase()}
+                onChange={(v) => edit((s) => { const t = s.walls.find((x) => x.id === w.id)!; if (v) t.siding = v; else delete t.siding; })} />
+            )}
+          </>
+        ) : (
+          <p className="muted small">Inside or outside is worked out for you: walls on the edge of the house are outside walls.</p>
+        )}
         <p className="muted small">Drag the round handles to move the wall ends.</p>
       </>
     );
@@ -81,7 +112,7 @@ export function Inspector() {
     const upd = (fn: (t: Room) => void) => edit((s) => fn(s.rooms.find((x) => x.id === r.id)!));
     body = (
       <>
-        <h3>Room · {Math.round(r.w * r.h)} sq ft</h3>
+        <h3>Room · {Math.round(roomArea(r))} sq ft</h3>
         <div className="fields">
           <label className="field"><span>Name</span><input value={r.name} onChange={(e) => upd((t) => { t.name = e.target.value; })} /></label>
           <label className="field">
@@ -90,9 +121,20 @@ export function Inspector() {
               {(Object.keys(ROOM_TYPES) as RoomType[]).map((k) => <option key={k} value={k}>{ROOM_TYPES[k].label}</option>)}
             </select>
           </label>
-          <Num label="Width ft" value={r.w} step={0.5} onChange={(v) => upd((t) => { t.w = Math.max(3, v); })} />
-          <Num label="Depth ft" value={r.h} step={0.5} onChange={(v) => upd((t) => { t.h = Math.max(3, v); })} />
+          {!r.poly && <Num label="Width ft" value={r.w} step={0.5} onChange={(v) => upd((t) => { t.w = Math.max(3, v); })} />}
+          {!r.poly && <Num label="Depth ft" value={r.h} step={0.5} onChange={(v) => upd((t) => { t.h = Math.max(3, v); })} />}
         </div>
+        {r.auto && <p className="muted small">This room follows its walls. Move or add walls to change it.</p>}
+        {mode === 'advanced' && (
+          <div className="fields">
+            {(['flooring', 'wallFinish', 'ceiling'] as const).map((k) => (
+              <MaterialSelect key={k} label={k === 'flooring' ? 'Floor' : k === 'wallFinish' ? 'Walls' : 'Ceiling'}
+                category={k === 'flooring' ? 'flooring' : k === 'wallFinish' ? 'wall-finish' : 'ceiling'}
+                value={r.finishes?.[k]} defaultName={settings.trimTiers[state.design.specs?.trim ?? 'comfortable']?.label ?? 'trim level'}
+                onChange={(v) => upd((t) => { t.finishes = { ...(t.finishes ?? {}), [k]: v }; if (!v) delete t.finishes[k]; })} />
+            ))}
+          </div>
+        )}
         {r.type === 'bathroom' && <p className="muted small">Each bathroom adds a toilet, sink and shower to the estimate.</p>}
       </>
     );

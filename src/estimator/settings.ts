@@ -1,3 +1,5 @@
+import { type CatalogItem, DEFAULT_CATALOG, DEFAULT_TRIM_TIERS, type TrimPackage, type TrimTier } from './catalog';
+
 // Every number the estimator uses lives here, and every one of them is
 // editable on the admin page. Prices are entered in USD; the client app shows
 // GYD at `currency.gydPerUsd`. Nothing in the estimator hard-codes a value.
@@ -51,16 +53,6 @@ export interface TrussTier {
   rateUsdPerSqft: number;
 }
 
-export interface FinishOption {
-  id: string;
-  name: string;
-  materialUsdPerSqft: number;
-  laborUsdPerSqft: number;
-  /** Shown in the app to teach what the option is. */
-  note: string;
-  /** Default colour (hex) offered in the picker. */
-  defaultColor: string;
-}
 
 export interface Settings {
   version: number;
@@ -183,10 +175,28 @@ export interface Settings {
     raisedPiersLaborUsdPerSqft: number;
   };
 
+  /** The price database: flooring, wall finishes, siding, roofing, packages... */
+  catalog: CatalogItem[];
+  /** What each trim level puts on each surface. */
+  trimTiers: Record<TrimTier, TrimPackage>;
+
   finishes: {
-    siding: FinishOption[];
-    roofing: FinishOption[];
     trimColors: string[];
+  };
+
+  /** For the "built with concrete block and concrete floors" comparison price. */
+  concreteBlock: {
+    /** Block wall with columns, belt beam and reinforcement, per sq ft of wall. */
+    blockWallMaterialUsdPerSqft: number;
+    blockWallLaborUsdPerSqft: number;
+    /** Plaster render on the outside face, per sq ft. */
+    plasterMaterialUsdPerSqft: number;
+    plasterLaborUsdPerSqft: number;
+    /** Suspended concrete floor slab (upper and raised floors), per sq ft. */
+    concreteFloorMaterialUsdPerSqft: number;
+    concreteFloorLaborUsdPerSqft: number;
+    /** Foundations for a block house are heavier: multiplies the foundation cost. */
+    foundationFactor: number;
   };
 
   openings: {
@@ -199,28 +209,10 @@ export interface Settings {
     windowMaterialUsdPerSqft: number;
     windowInstallUsdEach: number;
     exteriorDoorMaterialUsdEach: number;
-    interiorDoorMaterialUsdEach: number;
     doorInstallUsdEach: number;
   };
 
-  interior: {
-    drywallMaterialUsdPerSqft: number;
-    drywallLaborUsdPerSqft: number;
-    paintMaterialUsdPerSqft: number;
-    paintLaborUsdPerSqft: number;
-    insulationMaterialUsdPerSqft: number;
-    insulationLaborUsdPerSqft: number;
-    /** Floor finish (tile) over the whole floor area. */
-    flooringMaterialUsdPerSqft: number;
-    flooringLaborUsdPerSqft: number;
-  };
-
   allowances: {
-    /** Fixtures for one bathroom (toilet, sink, shower). */
-    bathroomMaterialUsd: number;
-    bathroomLaborUsd: number;
-    kitchenMaterialUsd: number;
-    kitchenLaborUsd: number;
     electricalMaterialUsdPerSqft: number;
     electricalLaborUsdPerSqft: number;
     plumbingMaterialUsdPerSqft: number;
@@ -254,7 +246,7 @@ const PROFILES: ProfileSetting[] = [
 ];
 
 export const DEFAULT_SETTINGS: Settings = {
-  version: 1,
+  version: 2,
   currency: { gydPerUsd: 208.5 },
 
   steel: {
@@ -375,21 +367,10 @@ export const DEFAULT_SETTINGS: Settings = {
     raisedPiersLaborUsdPerSqft: 2,
   },
 
+  catalog: DEFAULT_CATALOG,
+  trimTiers: DEFAULT_TRIM_TIERS,
+
   finishes: {
-    siding: [
-      { id: 'cement-board', name: 'Fibre cement board', materialUsdPerSqft: 1.5, laborUsdPerSqft: 1.5, note: 'Cement sheets screwed to the studs. Does not rot, burn or feed termites.', defaultColor: '#e8e2d4' },
-      { id: 'hardie-plank', name: 'Hardie plank (lap siding)', materialUsdPerSqft: 2.5, laborUsdPerSqft: 2.5, note: 'Fibre cement boards that overlap like timber siding.', defaultColor: '#f2efe6' },
-      { id: 'plywood', name: 'Plywood', materialUsdPerSqft: 1.3, laborUsdPerSqft: 1, note: 'Low cost, but needs paint and upkeep in the tropics.', defaultColor: '#c9a37a' },
-      { id: 'stucco', name: 'Plaster over cement board', materialUsdPerSqft: 2.2, laborUsdPerSqft: 2.5, note: 'Looks like a concrete house; cement board with a plaster finish.', defaultColor: '#efe9dc' },
-      { id: 'vinyl', name: 'Vinyl siding', materialUsdPerSqft: 2.8, laborUsdPerSqft: 2, note: 'Colour goes all the way through, so it never needs painting.', defaultColor: '#dfe6ea' },
-    ],
-    roofing: [
-      { id: 'zinc', name: 'Corrugated zinc / galvalume', materialUsdPerSqft: 2.2, laborUsdPerSqft: 1.5, note: 'The common Guyana roof. Light, fast, and sheds heavy rain.', defaultColor: '#9aa3a8' },
-      { id: 'metal-panel', name: 'Painted metal panels', materialUsdPerSqft: 3, laborUsdPerSqft: 1.5, note: 'Coloured, ribbed steel panels; longer life than plain zinc.', defaultColor: '#8b2e2a' },
-      { id: 'tile-look', name: 'Stone-coated tile-look steel', materialUsdPerSqft: 4.5, laborUsdPerSqft: 2, note: 'Steel sheets pressed and stone-coated to look like clay tile. Popular on new Guyanese homes.', defaultColor: '#7a3b2c' },
-      { id: 'shingle', name: 'Asphalt shingles', materialUsdPerSqft: 3.5, laborUsdPerSqft: 2.5, note: 'Needs plywood decking under it.', defaultColor: '#4a4a4a' },
-      { id: 'membrane', name: 'Flat roof membrane', materialUsdPerSqft: 3.5, laborUsdPerSqft: 2, note: 'Waterproof sheet for flat roofs.', defaultColor: '#bfbfbf' },
-    ],
     trimColors: ['#ffffff', '#1f2a36', '#7a4b2a', '#2f5d3a', '#b33a2b'],
   },
 
@@ -400,26 +381,21 @@ export const DEFAULT_SETTINGS: Settings = {
     windowMaterialUsdPerSqft: 10,
     windowInstallUsdEach: 100,
     exteriorDoorMaterialUsdEach: 550,
-    interiorDoorMaterialUsdEach: 140,
     doorInstallUsdEach: 90,
   },
 
-  interior: {
-    drywallMaterialUsdPerSqft: 0.45,
-    drywallLaborUsdPerSqft: 1.5,
-    paintMaterialUsdPerSqft: 0.6,
-    paintLaborUsdPerSqft: 1,
-    insulationMaterialUsdPerSqft: 1,
-    insulationLaborUsdPerSqft: 0.6,
-    flooringMaterialUsdPerSqft: 2.5,
-    flooringLaborUsdPerSqft: 4,
+  // Placeholder starting values: confirm with Guyanese contractors.
+  concreteBlock: {
+    blockWallMaterialUsdPerSqft: 6.5,
+    blockWallLaborUsdPerSqft: 4.5,
+    plasterMaterialUsdPerSqft: 0.8,
+    plasterLaborUsdPerSqft: 1.6,
+    concreteFloorMaterialUsdPerSqft: 9,
+    concreteFloorLaborUsdPerSqft: 5,
+    foundationFactor: 1.6,
   },
 
   allowances: {
-    bathroomMaterialUsd: 1500,
-    bathroomLaborUsd: 900,
-    kitchenMaterialUsd: 6000,
-    kitchenLaborUsd: 1500,
     electricalMaterialUsdPerSqft: 7,
     electricalLaborUsdPerSqft: 5,
     plumbingMaterialUsdPerSqft: 4.5,

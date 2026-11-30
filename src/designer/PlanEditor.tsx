@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FURNITURE, OPENING_DEFAULTS, ROOM_TYPES } from '../model/catalog';
 import { uid } from '../model/factory';
-import { dist, pointAlong, samePt, storyBounds, wallLength } from '../model/geometry';
+import { dist, pointAlong, pointInPolygon, roomArea, roomCenter, roomPolygon, samePt, storyBounds, wallLength } from '../model/geometry';
 import { DIR_VEC, stairGeometry } from '../model/levels';
 import { snapPoint } from './snapping';
 import type { Design, Pt, Stair, Story, Wall } from '../model/types';
@@ -165,7 +165,7 @@ export function PlanEditor() {
       if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return { kind: 'carport' as const, id: r.id };
     }
     for (const r of [...story.rooms].reverse()) {
-      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return { kind: 'room' as const, id: r.id };
+      if (pointInPolygon(p, roomPolygon(r))) return { kind: 'room' as const, id: r.id };
     }
     return null;
   };
@@ -261,8 +261,11 @@ export function PlanEditor() {
           setDrag({ kind: 'furniture', id: hit.id, offset: { x: raw.x - f.x, y: raw.y - f.y } });
         } else if (hit?.kind === 'room') {
           const r = story.rooms.find((x) => x.id === hit.id)!;
-          checkpoint();
-          setDrag({ kind: 'roomMove', id: hit.id, offset: { x: raw.x - r.x, y: raw.y - r.y } });
+          // Automatic rooms follow the walls; only drawn rooms can be dragged.
+          if (!r.auto) {
+            checkpoint();
+            setDrag({ kind: 'roomMove', id: hit.id, offset: { x: raw.x - r.x, y: raw.y - r.y } });
+          }
         } else if (hit?.kind === 'porch' || hit?.kind === 'carport' || hit?.kind === 'stair') {
           const obj =
             hit.kind === 'porch' ? story.porches?.find((x) => x.id === hit.id)
@@ -504,16 +507,19 @@ export function PlanEditor() {
               </text>
             </g>
           ))}
-          {story.rooms.map((r) => (
+          {story.rooms.map((r) => {
+            const c = roomCenter(r);
+            return (
             <g key={r.id}>
-              <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={ROOM_TYPES[r.type].color} opacity={0.85}
+              <polygon points={roomPolygon(r).map((p) => `${p.x},${p.y}`).join(' ')} fill={ROOM_TYPES[r.type].color} opacity={0.85}
                 stroke={selection?.id === r.id ? 'var(--accent)' : 'none'} strokeWidth={3 * px} />
-              <text x={r.x + r.w / 2} y={r.y + r.h / 2} fontSize={13 * px} textAnchor="middle" className="room-label">{r.name}</text>
-              <text x={r.x + r.w / 2} y={r.y + r.h / 2 + 15 * px} fontSize={11 * px} textAnchor="middle" className="room-sub">
-                {Math.round(r.w * r.h)} sq ft
+              <text x={c.x} y={c.y} fontSize={13 * px} textAnchor="middle" className="room-label">{r.name}</text>
+              <text x={c.x} y={c.y + 15 * px} fontSize={11 * px} textAnchor="middle" className="room-sub">
+                {Math.round(roomArea(r))} sq ft
               </text>
             </g>
-          ))}
+            );
+          })}
           {story.walls.map((w) => (
             <WallShape key={w.id} wall={w} story={story} px={px} selected={selection?.id === w.id} selectedOpening={selection?.kind === 'opening' ? selection.id : null} />
           ))}

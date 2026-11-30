@@ -48,7 +48,7 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
         <header className="picker-head">
           <div>
             <h1>Design your house</h1>
-            <p className="muted">Start from one of our houses and make it yours, or draw your own from scratch. Every price is a steel-frame estimate in Guyana dollars.</p>
+            <p className="muted">Start from one of our houses and make it yours, or draw your own from scratch. Every price is a steel-frame estimate in Guyana dollars, subject to contractor.</p>
           </div>
           {!firstVisit && <button className="picker-close" onClick={() => setPicker(false)} aria-label="Close">×</button>}
         </header>
@@ -81,7 +81,7 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
                       <b>{t.name}</b>
                       <span className="small">{t.areaSqft.toLocaleString()} sq ft · {t.beds} bed · {t.baths} bath · {t.storiesLabel}</span>
                       <span className="muted small">{t.blurb}</span>
-                      <span className="tprice">About {prices[t.id]}</span>
+                      <span className="tprice">Estimate {prices[t.id]} <span className="muted small">· subject to contractor</span></span>
                     </span>
                   </button>
                 ))}

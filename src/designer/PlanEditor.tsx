@@ -5,10 +5,10 @@ import { FURNITURE, OPENING_DEFAULTS, ROOM_TYPES } from '../model/catalog';
 import { uid } from '../model/factory';
 import { dist, pointAlong, samePt, storyBounds, wallLength } from '../model/geometry';
 import { DIR_VEC, stairGeometry } from '../model/levels';
+import { snapPoint } from './snapping';
 import type { Design, Pt, Stair, Story, Wall } from '../model/types';
 import { currentStory, useDesign } from '../state/design-store';
 
-const SNAP_FT = 0.5;
 const fmtLen = (ft: number) => {
   const inches = Math.round(ft * 12);
   const f = Math.floor(inches / 12);
@@ -27,7 +27,7 @@ type Drag =
   | { kind: 'rect'; a: Pt; b: Pt }
   | { kind: 'room'; a: Pt; b: Pt }
   | { kind: 'wallPoint'; p: Pt }
-  | { kind: 'endpoint'; from: Pt }
+  | { kind: 'endpoint'; from: Pt; anchor: Pt | null }
   | { kind: 'furniture'; id: string; offset: Pt }
   | { kind: 'roomMove'; id: string; offset: Pt }
   | { kind: 'area'; target: 'porch' | 'carport'; a: Pt; b: Pt }
@@ -103,20 +103,23 @@ export function PlanEditor() {
     };
   };
 
-  const snapTol = 14 / vb.scale; // 14 px in feet
+  // Fingers get wider snapping than a mouse; zooming out widens it further.
+  const coarse = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches, []);
+  const [guide, setGuide] = useState<{ a: Pt; b: Pt } | null>(null);
   const allEndpoints = useMemo(() => story.walls.flatMap((w) => [w.a, w.b]), [story]);
-  const snap = (p: Pt, extra: Pt[] = []): Pt => {
-    for (const q of [...allEndpoints, ...extra]) if (dist(p, q) < snapTol) return { ...q };
-    const g = (v: number) => Math.round(v / SNAP_FT) * SNAP_FT;
-    let s = { x: g(p.x), y: g(p.y) };
-    // Make near-straight lines straight from the last chain point.
-    const last = extra[extra.length - 1];
-    if (last) {
-      if (Math.abs(s.x - last.x) < snapTol) s = { ...s, x: last.x };
-      if (Math.abs(s.y - last.y) < snapTol) s = { ...s, y: last.y };
-    }
-    return s;
+  /**
+   * Snap a point. `anchor` is the fixed end of the line being drawn (locks
+   * it to horizontal / vertical); `extra` adds corners to snap to; `skip`
+   * leaves out the corner being dragged.
+   */
+  const snap = (p: Pt, anchor: Pt | null = null, extra: Pt[] = [], skip: Pt | null = null): Pt => {
+    const corners = [...allEndpoints, ...extra].filter((q) => !skip || !samePt(q, skip));
+    const r = snapPoint(p, { scale: vb.scale, coarse, corners, anchor });
+    setGuide(r.guide);
+    return r.p;
   };
+  const chainSnap = (p: Pt) => snap(p, chain[chain.length - 1] ?? null, chain);
+
 
   const finishChain = (close: boolean) => {
     if (tool.kind !== 'wall') return;
@@ -133,6 +136,7 @@ export function PlanEditor() {
       });
     }
     setChain([]);
+    setGuide(null);
   };
 
   const visibleStairs = (design.stairs ?? []).filter((s) => (s.from < 0 ? storyIndex === 0 : s.from === storyIndex || s.from + 1 === storyIndex));
@@ -181,7 +185,7 @@ export function PlanEditor() {
 
     switch (tool.kind) {
       case 'wall': {
-        const p = snap(raw, chain);
+        const p = chainSnap(raw);
         setDrag({ kind: 'wallPoint', p });
         setCursor(p);
         return;
@@ -241,10 +245,11 @@ export function PlanEditor() {
         // Wall endpoint handles of the selected wall come first.
         if (selection?.kind === 'wall') {
           const w = story.walls.find((x) => x.id === selection.id);
-          const end = w && [w.a, w.b].find((q) => dist(q, raw) < 16 / vb.scale);
-          if (end) {
+          const end = w && [w.a, w.b].find((q) => dist(q, raw) < (coarse ? 24 : 16) / vb.scale);
+          if (w && end) {
             checkpoint();
-            setDrag({ kind: 'endpoint', from: { ...end } });
+            const other = samePt(end, w.a) ? w.b : w.a;
+            setDrag({ kind: 'endpoint', from: { ...end }, anchor: { ...other } });
             return;
           }
         }
@@ -293,7 +298,7 @@ export function PlanEditor() {
       return;
     }
     const raw = toPlan(e.clientX, e.clientY);
-    if (tool.kind === 'wall' && !drag) setCursor(snap(raw, chain));
+    if (tool.kind === 'wall' && !drag) setCursor(chainSnap(raw));
     if (!drag) return;
     switch (drag.kind) {
       case 'pan':
@@ -308,13 +313,13 @@ export function PlanEditor() {
         setDrag({ ...drag, b: snap(raw) });
         return;
       case 'wallPoint': {
-        const p = snap(raw, chain);
+        const p = chainSnap(raw);
         setDrag({ kind: 'wallPoint', p });
         setCursor(p);
         return;
       }
       case 'endpoint': {
-        const to = snap(raw);
+        const to = snap(raw, drag.anchor, [], drag.from);
         const from = drag.from;
         if (samePt(to, from)) return;
         replace((d) => {
@@ -324,7 +329,7 @@ export function PlanEditor() {
             if (samePt(w.b, from)) w.b = { ...to };
           }
         });
-        setDrag({ kind: 'endpoint', from: to });
+        setDrag({ kind: 'endpoint', from: to, anchor: drag.anchor });
         return;
       }
       case 'furniture':
@@ -376,6 +381,7 @@ export function PlanEditor() {
 
   const onPointerUp = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId);
+    if (tool.kind !== 'wall') setGuide(null);
     if (pointers.current.size < 2) pinch.current = null;
     if (!drag) return;
     switch (drag.kind) {
@@ -478,7 +484,7 @@ export function PlanEditor() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        onPointerLeave={() => setCursor(null)}
+        onPointerLeave={() => { setCursor(null); setGuide(null); }}
         onWheel={onWheel}
       >
         <g transform={transform}>
@@ -535,6 +541,9 @@ export function PlanEditor() {
             </>
           )}
           {tool.kind === 'wall' && cursor && <circle cx={cursor.x} cy={cursor.y} r={5 * px} className="cursor-pt" />}
+          {guide && (tool.kind === 'wall' || drag?.kind === 'endpoint') && (
+            <line x1={guide.a.x} y1={guide.a.y} x2={guide.b.x} y2={guide.b.y} className="snap-guide" strokeWidth={1.2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />
+          )}
           {drag && (drag.kind === 'rect' || drag.kind === 'room' || drag.kind === 'area') && (
             <>
               <rect x={Math.min(drag.a.x, drag.b.x)} y={Math.min(drag.a.y, drag.b.y)} width={Math.abs(drag.b.x - drag.a.x)} height={Math.abs(drag.b.y - drag.a.y)} className="draft-rect" strokeWidth={2 * px} />

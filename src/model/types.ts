@@ -109,8 +109,12 @@ export interface Porch {
   y: number;
   w: number;
   h: number;
-  /** lean-to: slopes down away from the house; flat; none = open to the sky. */
-  roof: 'lean-to' | 'flat' | 'none';
+  /**
+   * gable: a small gable roof over the porch (ridge out from the house);
+   * main: the house's main roof carries on over it (top floor only);
+   * lean-to: slopes down away from the house; flat; none = open to the sky.
+   */
+  roof: 'gable' | 'main' | 'lean-to' | 'flat' | 'none';
   /** Lean-to pitch, inches per 12. */
   pitch: number;
   railing: boolean;
@@ -145,6 +149,10 @@ export interface Stair {
   from: number;
   /** Starts at the ground instead of at floor from+1 (an outside stair up to an upper gallery). */
   fromGround?: boolean;
+  /** straight (default) or U-shaped with a landing. */
+  shape?: 'straight' | 'u';
+  /** U-shaped: which side the lower flight is on, facing down the stair. */
+  turn?: 'left' | 'right';
 }
 
 /** A carport: a roof on steel posts at ground level. */

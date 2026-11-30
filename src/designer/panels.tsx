@@ -10,6 +10,7 @@ import { exposedRects } from '../model/geometry';
 import type { RoofType } from '../model/types';
 import { useDesign } from '../state/design-store';
 import { facebookShareUrl, shareUrl, whatsappShareUrl } from '../state/share';
+import { exportDrawingSet } from '../export/exportPdf';
 
 const g = (s: Settings) => (v: Estimate['totalUsd']) => formatGyd(v, s.currency.gydPerUsd);
 
@@ -334,6 +335,9 @@ export function SharePanel({ estimate, settings }: { estimate: Estimate; setting
         </button>
       </div>
       <p className="muted small">For TikTok or Reels, open the 3D view and tap <b>Fly-around video</b>.</p>
+      <h3>Drawings</h3>
+      <button className="btn" disabled={estimate.status !== 'ok'} onClick={() => exportDrawingSet(design, settings, estimate)}>Download drawing set (PDF)</button>
+      <p className="muted small">Cover sheet, floor plans, four elevations, roof plan and door, window and room schedules, ready to print on 11 × 17 paper. Open the 3D view first to put a 3D picture on the cover.</p>
     </div>
   );
 }

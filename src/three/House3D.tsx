@@ -178,7 +178,13 @@ const outerBounds = (story: Story) => {
 };
 
 function Roof({ design, story, topY }: { design: Design; story: Story; topY: number }) {
-  const b = outerBounds(story);
+  // The main roof also covers top-floor galleries set to 'main'.
+  const own = outerBounds(story);
+  const b = own && (story.porches ?? []).filter((p) => p.roof === 'main').reduce((acc, p) => {
+    const minX = Math.min(acc.minX, p.x), minY = Math.min(acc.minY, p.y);
+    const maxX = Math.max(acc.maxX, p.x + p.w), maxY = Math.max(acc.maxY, p.y + p.h);
+    return { minX, minY, maxX, maxY, width: maxX - minX, depth: maxY - minY };
+  }, own);
   const mesh = useMemo(
     () => (b && design.roof.type !== 'flat' ? pitchedRoof(b, design.roof, topY) : null),
     [b?.minX, b?.minY, b?.maxX, b?.maxY, design.roof, topY], // eslint-disable-line react-hooks/exhaustive-deps

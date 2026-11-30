@@ -30,19 +30,62 @@ export const DIR_VEC: Record<Dir, { x: number; y: number }> = {
   w: { x: -1, y: 0 },
 };
 
-/** Risers, run length, and the plan rectangle a stair covers. */
+export interface Flight {
+  /** Centre of the flight's top edge on the plan. */
+  start: { x: number; y: number };
+  /** Direction the flight runs DOWN, as a unit vector on the plan. */
+  dir: { x: number; y: number };
+  risers: number;
+  /** Height of the floor or landing at its top. */
+  topLevel: number;
+  run: number;
+  width: number;
+}
+
+/**
+ * Stair geometry: risers, flights, landing and the plan rectangle it covers.
+ * A U-shaped stair goes down `dir`, turns on a landing, and comes back
+ * beside itself on the `turn` side (right or left when facing down).
+ */
 export const stairGeometry = (design: Pick<Design, 'foundation' | 'wallHeightFt'>, s: Stair) => {
   const { bottom, top } = stairLevels(design, s);
   const risers = Math.max(1, Math.ceil((top - bottom) / RISER_FT - 1e-6));
-  const run = (risers - 1) * TREAD_FT + TREAD_FT;
-  const v = DIR_VEC[s.dir];
-  const end = { x: s.x + v.x * run, y: s.y + v.y * run };
-  const hw = s.widthFt / 2;
-  const rect = {
-    x: Math.min(s.x, end.x) - (v.x === 0 ? hw : 0),
-    y: Math.min(s.y, end.y) - (v.y === 0 ? hw : 0),
-    w: v.x === 0 ? s.widthFt : run,
-    h: v.y === 0 ? s.widthFt : run,
+  const rise = (top - bottom) / risers;
+  const n = DIR_VEC[s.dir];
+  const w = s.widthFt;
+  const flights: Flight[] = [];
+  let landing: { x: number; y: number; w: number; h: number; level: number } | null = null;
+  const pts: { x: number; y: number }[] = [];
+  const perp = { x: -n.y, y: n.x }; // right-hand side when facing down the stair
+  const box = (a: { x: number; y: number }, len: number) => {
+    for (const t of [0, len]) for (const k of [-w / 2, w / 2]) pts.push({ x: a.x + n.x * t + perp.x * k, y: a.y + n.y * t + perp.y * k });
   };
-  return { bottom, top, risers, run, end, rect };
+  if (s.shape === 'u' && risers >= 4) {
+    const upper = Math.ceil(risers / 2), lower = risers - upper;
+    const runU = upper * TREAD_FT, runL = lower * TREAD_FT;
+    const reach = Math.max(runU, runL);
+    const side = s.turn === 'left' ? -1 : 1;
+    const gap = 0.25;
+    const o = { x: perp.x * side * (w + gap), y: perp.y * side * (w + gap) };
+    flights.push({ start: { x: s.x, y: s.y }, dir: n, risers: upper, topLevel: top, run: runU, width: w });
+    const level = top - upper * rise;
+    const lowerStart = { x: s.x + o.x + n.x * reach, y: s.y + o.y + n.y * reach };
+    flights.push({ start: lowerStart, dir: { x: -n.x, y: -n.y }, risers: lower, topLevel: level, run: runL, width: w });
+    box({ x: s.x, y: s.y }, reach + w);
+    box({ x: s.x + o.x, y: s.y + o.y }, reach + w);
+    const lp = [] as { x: number; y: number }[];
+    for (const base of [{ x: s.x, y: s.y }, { x: s.x + o.x, y: s.y + o.y }])
+      for (const t of [reach, reach + w]) for (const k of [-w / 2, w / 2]) lp.push({ x: base.x + n.x * t + perp.x * k, y: base.y + n.y * t + perp.y * k });
+    const lx = Math.min(...lp.map((p) => p.x)), ly = Math.min(...lp.map((p) => p.y));
+    landing = { x: lx, y: ly, w: Math.max(...lp.map((p) => p.x)) - lx, h: Math.max(...lp.map((p) => p.y)) - ly, level };
+  } else {
+    const run = risers * TREAD_FT;
+    flights.push({ start: { x: s.x, y: s.y }, dir: n, risers, topLevel: top, run, width: w });
+    box({ x: s.x, y: s.y }, run);
+  }
+  const x = Math.min(...pts.map((p) => p.x)), y = Math.min(...pts.map((p) => p.y));
+  const rect = { x, y, w: Math.max(...pts.map((p) => p.x)) - x, h: Math.max(...pts.map((p) => p.y)) - y };
+  const run = flights[0]!.run;
+  const end = { x: s.x + n.x * run, y: s.y + n.y * run };
+  return { bottom, top, risers, rise, run, end, rect, flights, landing };
 };

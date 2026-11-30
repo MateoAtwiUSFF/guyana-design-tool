@@ -462,12 +462,13 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
       if (p.roof !== 'none') {
         const high = (Object.keys(sides) as (keyof typeof sides)[]).find((k) => sides[k] === 'wall');
         const depth = high === 'top' || high === 'bottom' ? p.h : high ? p.w : Math.min(p.w, p.h);
-        const roofSys = p.roof === 'lean-to'
+        const covered = p.roof === 'main' || p.roof === 'gable';
+        const roofSys = p.roof === 'lean-to' || covered
           ? { kind: 'trusses' as const, rate: trussRate(settings, depth), laborPct: settings.floorsAndRoofs.trussInstallLaborPct }
           : floorSystemRate(settings, Math.min(p.w, p.h));
         const m = usd(roofSys.rate).mul(area);
-        framingLines.push({ id: `porch-roof-${p.id}`, label: `${label} roof framing`, qty: r1(area), unit: 'sq ft', materialUsd: m, laborUsd: m.mul(roofSys.laborPct), explain: p.roof === 'lean-to' ? `Lean-to roof spanning ${fmtFt(depth)} from the house: $${roofSys.rate}/sq ft.` : `Flat roof: ${roofSys.kind} at $${roofSys.rate}/sq ft.` });
-        const ra = area * (p.roof === 'lean-to' ? Math.sqrt(1 + (p.pitch / 12) ** 2) : 1);
+        framingLines.push({ id: `porch-roof-${p.id}`, label: `${label} roof framing`, qty: r1(area), unit: 'sq ft', materialUsd: m, laborUsd: m.mul(roofSys.laborPct), explain: p.roof === 'main' ? `Covered by the main roof carried over it: trusses spanning ${fmtFt(depth)}, $${roofSys.rate}/sq ft.` : p.roof === 'gable' ? `Small gable roof over it: trusses at $${roofSys.rate}/sq ft.` : p.roof === 'lean-to' ? `Lean-to roof spanning ${fmtFt(depth)} from the house: $${roofSys.rate}/sq ft.` : `Flat roof: ${roofSys.kind} at $${roofSys.rate}/sq ft.` });
+        const ra = area * (p.roof === 'lean-to' ? Math.sqrt(1 + (p.pitch / 12) ** 2) : covered ? Math.sqrt(1 + ((d.roof.pitch || 4) / 12) ** 2) : 1);
         const prl = roofingLine(settings, d, `porch-roofing-${p.id}`, `${label} roofing`, ra, `Roofing over the ${label.toLowerCase()}.`);
         if (prl) otherLines.push(prl);
       }

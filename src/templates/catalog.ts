@@ -30,7 +30,7 @@ const RED = '#9b2d24';
 const compactModern: DesignSpec = {
   name: 'Compact Modern',
   foundation: 'slab',
-  roof: { type: 'gable', pitch: 4, overhangFt: 1.5, parapetFt: 3, ridgeAxis: 'y' },
+  roof: { type: 'gable', pitch: 4, overhangFt: 2, parapetFt: 3, ridgeAxis: 'y' },
   finishes: modernPlaster('#f3efe7', 'zinc', '#3d4247', '#2f3a45'),
   stories: [{
     box: [0, 0, 26, 25],
@@ -55,7 +55,7 @@ const compactModern: DesignSpec = {
       { on: 'back', at: 13.5, w: 2, h: 2, sill: 4.5, style: 'jalousie' },
       { on: 'left', at: 18, w: 4 },
     ],
-    porches: [{ x: 2, y: 25, w: 12, h: 5, roof: 'flat', pitch: 3, railing: false }],
+    porches: [{ x: 2, y: 25, w: 12, h: 5, roof: 'gable', pitch: 3, railing: false }],
   }],
   stairs: [{ x: 7, y: 30, widthFt: 5, dir: 's', from: -1 }],
 };
@@ -63,7 +63,7 @@ const compactModern: DesignSpec = {
 const demeraraCottage: DesignSpec = {
   name: 'Demerara Cottage',
   foundation: 'raised',
-  roof: { type: 'hip', pitch: 8, overhangFt: 2, parapetFt: 3, ridgeAxis: 'auto' },
+  roof: { type: 'hip', pitch: 5, overhangFt: 2, parapetFt: 3, ridgeAxis: 'auto' },
   finishes: classicLap(RED, GREEN),
   fretwork: true,
   stories: [{
@@ -91,7 +91,7 @@ const demeraraCottage: DesignSpec = {
       { on: 'back', at: 12.5, w: 2, h: 2, sill: 4.5, style: 'jalousie' },
       { on: 'back', at: 5, w: 3, h: 3, sill: 3.5, style: 'jalousie' },
     ],
-    porches: [{ x: 0, y: 26, w: 13, h: 6, roof: 'lean-to', pitch: 3, railing: true }],
+    porches: [{ x: 0, y: 26, w: 13, h: 6, roof: 'gable', pitch: 3, railing: true }],
   }],
   stairs: [
     { x: 6.5, y: 32, widthFt: 3.5, dir: 's', from: -1 },
@@ -140,7 +140,7 @@ const parapetHouse: DesignSpec = {
 const galleryHouse: DesignSpec = {
   name: 'Gallery House',
   foundation: 'raised',
-  roof: { type: 'hip', pitch: 9, overhangFt: 2, parapetFt: 3, ridgeAxis: 'auto' },
+  roof: { type: 'hip', pitch: 5, overhangFt: 2, parapetFt: 3, ridgeAxis: 'auto' },
   finishes: classicLap(GREEN, GREEN),
   fretwork: true,
   stories: [{
@@ -171,7 +171,7 @@ const galleryHouse: DesignSpec = {
       { on: 'back', at: 12.5, w: 2, h: 2, sill: 4.5, style: 'jalousie' },
       { on: 'back', at: 5, w: 4, h: 3, sill: 3.5, style: 'jalousie' },
     ],
-    porches: [{ x: 0, y: 32, w: 25, h: 7, roof: 'lean-to', pitch: 3, railing: true }],
+    porches: [{ x: 0, y: 32, w: 25, h: 7, roof: 'main', pitch: 3, railing: true }],
   }],
   stairs: [
     { x: 12.5, y: 39, widthFt: 4, dir: 's', from: -1 },
@@ -224,8 +224,8 @@ const courtyardModern: DesignSpec = {
   stories: [{
     ...middlePlan,
     porches: [
-      { x: 9, y: 40, w: 8, h: 5, roof: 'flat', pitch: 3, railing: false },
-      { x: 0, y: -8, w: 16, h: 8, roof: 'lean-to', pitch: 3, railing: false },
+      { x: 9, y: 40, w: 8, h: 5, roof: 'gable', pitch: 3, railing: false },
+      { x: 0, y: -8, w: 30, h: 8, roof: 'main', pitch: 3, railing: false },
     ],
   }],
   stairs: [{ x: 12.5, y: 45, widthFt: 5, dir: 's', from: -1 }],
@@ -247,14 +247,14 @@ plantationPlan.rooms = plantationPlan.rooms.map((r) => (r[0] === 'Living' ? ['Ha
 const plantationHouse: DesignSpec = {
   name: 'Plantation House',
   foundation: 'raised',
-  roof: { type: 'hip', pitch: 9, overhangFt: 2.5, parapetFt: 3, ridgeAxis: 'auto' },
+  roof: { type: 'hip', pitch: 5, overhangFt: 2.5, parapetFt: 3, ridgeAxis: 'auto' },
   finishes: classicLap('#8f2a22', GREEN),
   fretwork: true,
   stories: [{
     ...plantationPlan,
     porches: [
-      { x: 0, y: 40, w: 30, h: 8, roof: 'lean-to', pitch: 3, railing: true },
-      { x: 30, y: 24, w: 8, h: 24, roof: 'lean-to', pitch: 3, railing: true },
+      { x: 0, y: 40, w: 30, h: 8, roof: 'main', pitch: 3, railing: true },
+      { x: 30, y: 0, w: 8, h: 48, roof: 'main', pitch: 3, railing: true },
     ],
   }],
   stairs: [
@@ -283,7 +283,7 @@ const twoStoreyModern: DesignSpec = {
       ],
       doors: [
         { on: 'back', at: 8, w: 8, style: 'sliding' },
-        { on: 'front', at: 18.5, w: 4, style: 'double' },
+        { on: 'front', at: 21.5, w: 4, style: 'double' },
         { on: 'right', at: 27, w: 3 },
         { on: 1, at: 9.5, w: 2.67 }, { on: 3, at: 18, w: 2.5 }, { on: 4, at: 26.5, w: 2.67 },
       ],
@@ -294,19 +294,19 @@ const twoStoreyModern: DesignSpec = {
         { on: 'front', at: 5.5, w: 4 }, { on: 'front', at: 27, w: 3, h: 3, sill: 3.5 },
       ],
       porches: [
-        { x: 12, y: 30, w: 12, h: 6, roof: 'flat', pitch: 3, railing: false },
+        { x: 16, y: 30, w: 11, h: 6, roof: 'flat', pitch: 3, railing: false },
         { x: 2, y: -6, w: 12, h: 6, roof: 'none', pitch: 3, railing: false },
       ],
     },
     {
       box: [0, 0, 30, 30],
-      walls: [[15, 0, 15, 14], [15, 8, 24, 8], [24, 0, 24, 14], [24, 9, 30, 9], [0, 14, 24, 14], [0, 19, 12, 19], [12, 19, 12, 30], [18, 19, 30, 19], [18, 19, 18, 30]],
+      walls: [[15, 0, 15, 14], [15, 8, 24, 8], [24, 0, 24, 14], [24, 9, 30, 9], [0, 14, 24, 14], [0, 19, 11.5, 19], [11.5, 19, 11.5, 30], [18, 19, 30, 19], [18, 19, 18, 30]],
       rooms: [
         ['Master bedroom', 'bedroom', 0, 0, 15, 14],
         ['En-suite', 'bathroom', 15, 0, 9, 8],
         ['Walk-in closet', 'other', 15, 8, 9, 6],
         ['Bath 2', 'bathroom', 24, 0, 6, 9],
-        ['Bedroom 2', 'bedroom', 0, 19, 12, 11],
+        ['Bedroom 2', 'bedroom', 0, 19, 11.5, 11],
         ['Bedroom 3', 'bedroom', 18, 19, 12, 11],
         ['Family / landing', 'other', 0, 14, 30, 5],
       ],
@@ -326,8 +326,8 @@ const twoStoreyModern: DesignSpec = {
     },
   ],
   stairs: [
-    { x: 18, y: 36, widthFt: 5, dir: 's', from: -1 },
-    { x: 13, y: 16, widthFt: 3.5, dir: 's', from: 0 },
+    { x: 21.5, y: 36, widthFt: 5, dir: 's', from: -1 },
+    { x: 16.5, y: 19, widthFt: 3, dir: 's', from: 0, shape: 'u', turn: 'right' },
   ],
   carports: [{ x: 32, y: 6, w: 20, h: 22 }],
 };
@@ -335,7 +335,7 @@ const twoStoreyModern: DesignSpec = {
 const grandGallery: DesignSpec = {
   name: 'Grand Gallery House',
   foundation: 'raised',
-  roof: { type: 'hip', pitch: 10, overhangFt: 2.5, parapetFt: 3, ridgeAxis: 'auto' },
+  roof: { type: 'hip', pitch: 5, overhangFt: 2.5, parapetFt: 3, ridgeAxis: 'auto' },
   finishes: classicLap('#8f2a22', GREEN),
   fretwork: true,
   stories: [{
@@ -378,14 +378,14 @@ const grandGallery: DesignSpec = {
       { on: 'back', at: 18, w: 4, h: 3, sill: 3.5, style: 'jalousie' }, { on: 'back', at: 30.5, w: 3, style: 'jalousie' },
     ],
     porches: [
-      { x: 0, y: 50, w: 36, h: 8, roof: 'lean-to', pitch: 3, railing: true },
-      { x: -8, y: 26, w: 8, h: 32, roof: 'lean-to', pitch: 3, railing: true },
-      { x: 36, y: 26, w: 8, h: 32, roof: 'lean-to', pitch: 3, railing: true },
+      { x: 0, y: 50, w: 36, h: 8, roof: 'main', pitch: 3, railing: true },
+      { x: -8, y: 0, w: 8, h: 58, roof: 'main', pitch: 3, railing: true },
+      { x: 36, y: 0, w: 8, h: 58, roof: 'main', pitch: 3, railing: true },
     ],
   }],
   stairs: [
     { x: 18, y: 58, widthFt: 6, dir: 's', from: -1 },
-    { x: 36, y: 5, widthFt: 3.5, dir: 'e', from: -1 },
+    { x: 44, y: 5, widthFt: 3.5, dir: 'e', from: -1 },
   ],
 };
 
@@ -421,7 +421,7 @@ const skylineHouse: DesignSpec = {
         { on: 'right', at: 8, w: 4, h: 3, sill: 3.5 },
         { on: 'front', at: 6, w: 4 }, { on: 'front', at: 16, w: 2, h: 2, sill: 4.5, style: 'casement' },
       ],
-      porches: [{ x: 2, y: -8, w: 14, h: 8, roof: 'lean-to', pitch: 3, railing: false }],
+      porches: [{ x: 2, y: -8, w: 14, h: 8, roof: 'flat', pitch: 3, railing: false }],
     },
     {
       box: [0, 0, 30, 34],
@@ -459,7 +459,7 @@ const skylineHouse: DesignSpec = {
 const bottomHouseFinished: DesignSpec = {
   name: 'Bottom-House Finished',
   foundation: 'slab',
-  roof: { type: 'hip', pitch: 9, overhangFt: 2.5, parapetFt: 3, ridgeAxis: 'auto' },
+  roof: { type: 'hip', pitch: 5, overhangFt: 2.5, parapetFt: 3, ridgeAxis: 'auto' },
   finishes: classicLap(GREEN, GREEN),
   fretwork: true,
   stories: [
@@ -483,7 +483,7 @@ const bottomHouseFinished: DesignSpec = {
       ],
       windows: [
         { on: 'front', at: 24, w: 4 },
-        { on: 'left', at: 23, w: 4 }, { on: 'left', at: 5, w: 4 },
+        { on: 'left', at: 28, w: 3 }, { on: 'left', at: 5, w: 4 },
         { on: 'right', at: 24.5, w: 4 }, { on: 'right', at: 16, w: 2, h: 2, sill: 4.5, style: 'casement' },
         { on: 'back', at: 5, w: 4 }, { on: 'back', at: 14, w: 3, h: 3, sill: 3.5 },
       ],
@@ -510,18 +510,18 @@ const bottomHouseFinished: DesignSpec = {
       ],
       windows: [
         { on: 'front', at: 23, w: 4, style: 'demerara' },
-        { on: 'left', at: 37, w: 3.5, style: 'demerara' }, { on: 'left', at: 23, w: 4, style: 'jalousie' }, { on: 'left', at: 8, w: 4, h: 3, sill: 3.5, style: 'jalousie' },
+        { on: 'left', at: 37, w: 3.5, style: 'demerara' }, { on: 'left', at: 28, w: 3, style: 'jalousie' }, { on: 'left', at: 8, w: 4, h: 3, sill: 3.5, style: 'jalousie' },
         { on: 'right', at: 37, w: 3.5, style: 'jalousie' }, { on: 'right', at: 26, w: 2, h: 2, sill: 4.5, style: 'jalousie' },
         { on: 'right', at: 16.5, w: 4, style: 'jalousie' }, { on: 'right', at: 5.5, w: 4, style: 'jalousie' },
         { on: 'back', at: 6, w: 4, h: 3, sill: 3.5, style: 'jalousie' }, { on: 'back', at: 24, w: 4, style: 'jalousie' },
         { on: 'back', at: 15.5, w: 2, h: 2, sill: 4.5, style: 'jalousie' },
       ],
-      porches: [{ x: 0, y: 44, w: 30, h: 8, roof: 'lean-to', pitch: 3, railing: true }],
+      porches: [{ x: 0, y: 44, w: 30, h: 8, roof: 'main', pitch: 3, railing: true }],
     },
   ],
   stairs: [
     { x: 8, y: 52, widthFt: 4, dir: 's', from: 0, fromGround: true },
-    { x: 15.5, y: 10, widthFt: 3.5, dir: 's', from: 0 },
+    { x: 4.75, y: 25.75, widthFt: 3, dir: 'n', from: 0, shape: 'u', turn: 'left' },
   ],
 };
 

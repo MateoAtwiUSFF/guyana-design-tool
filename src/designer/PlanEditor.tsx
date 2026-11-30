@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FURNITURE, OPENING_DEFAULTS, ROOM_TYPES } from '../model/catalog';
 import { uid } from '../model/factory';
 import { dist, pointAlong, pointInPolygon, roomArea, roomCenter, roomPolygon, samePt, storyBounds, wallLength } from '../model/geometry';
-import { DIR_VEC, stairGeometry } from '../model/levels';
+import { stairGeometry } from '../model/levels';
 import { snapPoint } from './snapping';
 import type { Design, Pt, Stair, Story, Wall } from '../model/types';
 import { currentStory, useDesign } from '../state/design-store';
@@ -694,25 +694,32 @@ function WallShape({ wall, story, px, selected, selectedOpening }: { wall: Wall;
 
 function StairPlan({ design, stair, px, selected, ghost }: { design: Design; stair: Stair; px: number; selected: boolean; ghost: boolean }) {
   const g = stairGeometry(design, stair);
-  const v = DIR_VEC[stair.dir];
-  const n = { x: -v.y, y: v.x };
-  const hw = stair.widthFt / 2;
-  const lines = [];
-  for (let k = 1; k < g.risers; k++) {
-    const t = (k * g.run) / g.risers;
-    const c = { x: stair.x + v.x * t, y: stair.y + v.y * t };
-    lines.push(<line key={k} x1={c.x - n.x * hw} y1={c.y - n.y * hw} x2={c.x + n.x * hw} y2={c.y + n.y * hw} stroke="#7b8794" strokeWidth={1 * px} />);
-  }
-  // Arrow points UP the stair (toward the top edge).
-  const tip = { x: stair.x + v.x * 0.6, y: stair.y + v.y * 0.6 };
-  const tail = { x: stair.x + v.x * (g.run - 0.6), y: stair.y + v.y * (g.run - 0.6) };
+  const stroke = selected ? 'var(--accent)' : '#55606b';
   return (
     <g opacity={ghost ? 0.45 : 1}>
-      <rect x={g.rect.x} y={g.rect.y} width={g.rect.w} height={g.rect.h} fill="#fff" stroke={selected ? 'var(--accent)' : '#55606b'} strokeWidth={(selected ? 3 : 1.5) * px} />
-      {lines}
-      <line x1={tail.x} y1={tail.y} x2={tip.x} y2={tip.y} stroke="#2b3540" strokeWidth={1.5 * px} />
-      <circle cx={tip.x} cy={tip.y} r={3 * px} fill="#2b3540" />
-      <text x={tail.x + n.x * (hw + 0.8)} y={tail.y + n.y * (hw + 0.8)} fontSize={9 * px} textAnchor="middle" className="room-sub">{stair.from < 0 ? 'up' : ghost ? 'down' : 'up'}</text>
+      {g.landing && <rect x={g.landing.x} y={g.landing.y} width={g.landing.w} height={g.landing.h} fill="#fff" stroke={stroke} strokeWidth={(selected ? 3 : 1.5) * px} />}
+      {g.flights.map((f, fi) => {
+        const n = { x: -f.dir.y, y: f.dir.x };
+        const hw = f.width / 2;
+        const c = (t: number, k: number) => ({ x: f.start.x + f.dir.x * t + n.x * k, y: f.start.y + f.dir.y * t + n.y * k });
+        const outline = [c(0, -hw), c(0, hw), c(f.run, hw), c(f.run, -hw)];
+        const lines = [];
+        for (let k = 1; k < f.risers; k++) {
+          const a = c((k * f.run) / f.risers, -hw), b = c((k * f.run) / f.risers, hw);
+          lines.push(<line key={k} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#7b8794" strokeWidth={1 * px} />);
+        }
+        // Arrow points UP the flight.
+        const tip = c(0.5, 0), tail = c(f.run - 0.5, 0);
+        return (
+          <g key={fi}>
+            <polygon points={outline.map((p) => `${p.x},${p.y}`).join(' ')} fill="#fff" stroke={stroke} strokeWidth={(selected ? 3 : 1.5) * px} />
+            {lines}
+            <line x1={tail.x} y1={tail.y} x2={tip.x} y2={tip.y} stroke="#2b3540" strokeWidth={1.5 * px} />
+            <circle cx={tip.x} cy={tip.y} r={3 * px} fill="#2b3540" />
+          </g>
+        );
+      })}
+      <text x={g.rect.x + g.rect.w / 2} y={g.rect.y + g.rect.h / 2} fontSize={9 * px} textAnchor="middle" className="room-sub">{ghost ? 'down' : 'up'}</text>
     </g>
   );
 }

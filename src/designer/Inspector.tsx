@@ -152,6 +152,8 @@ export function Inspector() {
           <label className="field">
             <span>Roof</span>
             <select value={p.roof} onChange={(e) => upd((t) => { t.roof = e.target.value as Porch['roof']; })}>
+              <option value="gable">Small gable</option>
+              <option value="main">Under the main roof</option>
               <option value="lean-to">Lean-to</option>
               <option value="flat">Flat</option>
               <option value="none">Open (no roof)</option>
@@ -197,7 +199,12 @@ export function Inspector() {
             <button key={d} className={st.dir === d ? 'on' : ''} onClick={() => upd((t) => { t.dir = d; })}>{l}</button>
           ))}
         </div>
-        <p className="muted small">The dot marks the top step. Steps are about 7.5" high and 10" deep.</p>
+        <div className="seg small" style={{ marginTop: 8 }}>
+          <button className={(st.shape ?? 'straight') === 'straight' ? 'on' : ''} onClick={() => upd((t) => { t.shape = 'straight'; })}>Straight</button>
+          <button className={st.shape === 'u' && st.turn !== 'left' ? 'on' : ''} onClick={() => upd((t) => { t.shape = 'u'; t.turn = 'right'; })}>U-turn right</button>
+          <button className={st.shape === 'u' && st.turn === 'left' ? 'on' : ''} onClick={() => upd((t) => { t.shape = 'u'; t.turn = 'left'; })}>U-turn left</button>
+        </div>
+        <p className="muted small">The dot marks the top step. A U-shaped stair with a landing takes about half the length: put it against a wall, not across a hallway.</p>
       </>
     );
   } else if (selection.kind === 'carport') {

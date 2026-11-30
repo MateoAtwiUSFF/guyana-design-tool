@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { estimate } from '../estimator/estimate';
 import { DEFAULT_SETTINGS as S } from '../estimator/settings';
 import { outlinePolygon, wallLength } from '../model/geometry';
+import { stairGeometry } from '../model/levels';
 import { TEMPLATES } from './catalog';
 
 // Government minimums (CH&PA, Sept 2025).
@@ -43,6 +44,22 @@ describe('starting designs', () => {
         for (const s of d.stories) {
           expect(outlinePolygon(s)).not.toBeNull();
           if (s.rooms.some((r) => r.type === 'bedroom')) expect(s.rooms.some((r) => r.type === 'bathroom')).toBe(true);
+        }
+      });
+
+      it('no wall runs through an inside stair', () => {
+        for (const st of (d.stairs ?? []).filter((x) => x.from >= 0 && !x.fromGround)) {
+          const r = stairGeometry(d, st).rect;
+          const inset = { x0: r.x + 0.3, y0: r.y + 0.3, x1: r.x + r.w - 0.3, y1: r.y + r.h - 0.3 };
+          for (const floor of [d.stories[st.from]!, d.stories[st.from + 1]!]) {
+            for (const w of floor.walls) {
+              // Sample along the wall; no sample may fall inside the stair.
+              for (let t = 0; t <= 1; t += 0.02) {
+                const x = w.a.x + (w.b.x - w.a.x) * t, y = w.a.y + (w.b.y - w.a.y) * t;
+                expect(x > inset.x0 && x < inset.x1 && y > inset.y0 && y < inset.y1).toBe(false);
+              }
+            }
+          }
         }
       });
 

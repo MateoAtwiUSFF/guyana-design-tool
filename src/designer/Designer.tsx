@@ -9,6 +9,7 @@ import { Inspector } from './Inspector';
 import { EstimatePanel, FinishesPanel, LearnPanel, RoofPanel, SharePanel } from './panels';
 import { PlanEditor } from './PlanEditor';
 import { BomModal, SpecsPanel } from './SpecsPanel';
+import { exportDrawingSet } from '../export/exportPdf';
 import { TemplatePicker } from './TemplatePicker';
 import { Toolbar } from './Toolbar';
 
@@ -95,6 +96,7 @@ export function Designer() {
           <div className="menu card" onClick={() => setMenu(false)}>
             <button onClick={() => useDesign.getState().setPicker(true)}>New design…</button>
             <button onClick={() => setPanel('share')}>Share</button>
+            <button disabled={est.status !== 'ok'} onClick={() => exportDrawingSet(design, settings, est)}>Export drawing set (PDF)…</button>
             {mode === 'advanced' && <button onClick={() => setBomOpen(true)}>Materials list…</button>}
             {!isDesktop && <span className="menu-note">Advanced mode (every material, the materials list) is on the computer version.</span>}
             <a href={settings.education.websiteUrl} target="_blank" rel="noreferrer">guyanaframe.com</a>

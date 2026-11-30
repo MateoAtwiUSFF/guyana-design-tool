@@ -1,10 +1,10 @@
 // Galleries/porches, stairs, carports and the columns under overhanging floors.
 import { useMemo } from 'react';
 import { columnPositions, exposedRects, porchSides } from '../model/geometry';
-import { DIR_VEC, SLAB_FT, isOutsideStair, stairGeometry, storyElevation } from '../model/levels';
+import { SLAB_FT, TREAD_FT, isOutsideStair, stairGeometry, storyElevation } from '../model/levels';
 import type { Design, Porch, Stair, Story } from '../model/types';
 import { RoofSlab } from './RoofSlab';
-import { type RectSide, shedRoof } from './roof-geometry';
+import { type RectSide, pitchedRoof, shedRoof } from './roof-geometry';
 
 const COL = 0.75; // column size, ft
 const RAIL_H = 3.25;
@@ -121,9 +121,22 @@ function PorchMesh({ design, story, index, porch }: { design: Design; story: Sto
     .map((s) => ({ x: s.x, y: s.y, w: s.widthFt + 0.2 }));
   const highSide = (Object.keys(sides) as RectSide[]).find((k) => sides[k] === 'wall') ?? null;
 
+  // 'main' only works on the top floor (the main roof covers it); lower down it acts as a lean-to.
+  const topIndex = design.stories.length - 1;
+  const kind = porch.roof === 'main' && index !== topIndex ? 'lean-to' : porch.roof;
+  const eaveY = floorY + H;
+  // A small gable over the porch, ridge running out from the house, like a front porch gable.
+  const gable = useMemo(() => {
+    if (kind !== 'gable') return null;
+    const alongY = highSide === 'top' || highSide === 'bottom' || !highSide;
+    const grow = (side: RectSide) => (sides[side] === 'wall' ? 0.6 : 0.25);
+    const b = { minX: porch.x - grow('left'), maxX: porch.x + porch.w + grow('right'), minY: porch.y - grow('top'), maxY: porch.y + porch.h + grow('bottom') };
+    const bounds = { ...b, width: b.maxX - b.minX, depth: b.maxY - b.minY };
+    return pitchedRoof(bounds, { type: 'gable', pitch: Math.min(design.roof.pitch || 4, 6), overhangFt: 0.75, parapetFt: 0, ridgeAxis: alongY ? 'y' : 'x' }, eaveY - 0.15);
+  }, [kind, highSide, sides, porch, design.roof.pitch, eaveY]);
   // Roof: lean-to from just under the house eave, sloping away; never below 7.5 ft over the floor.
   const roof = useMemo(() => {
-    if (porch.roof !== 'lean-to' || !highSide) return null;
+    if (kind !== 'lean-to' || !highSide) return null;
     const depth = highSide === 'top' || highSide === 'bottom' ? porch.h : porch.w;
     const top = floorY + H - 0.2;
     const minLow = floorY + 7.5;
@@ -133,7 +146,7 @@ function PorchMesh({ design, story, index, porch }: { design: Design; story: Sto
     return { mesh: shedRoof(porch, highSide, pitch, low, 1, open), low };
   }, [porch, highSide, floorY, H, sides]);
   const flatY = floorY + Math.min(H - 0.2, 8.5);
-  const colTop = porch.roof === 'lean-to' && roof ? roof.low : porch.roof === 'flat' ? flatY : floorY + RAIL_H;
+  const colTop = kind === 'lean-to' && roof ? roof.low : kind === 'flat' ? flatY : kind === 'gable' || kind === 'main' ? eaveY - 0.15 : floorY + RAIL_H;
 
   return (
     <group>
@@ -152,7 +165,8 @@ function PorchMesh({ design, story, index, porch }: { design: Design; story: Sto
       ))}
       {porch.railing && <Railing segs={withGaps(segs, gaps)} y={floorY} color={trim} />}
       {roof && <RoofSlab tris={roof.mesh.roof} gables={[]} design={design} />}
-      {porch.roof === 'flat' && (
+      {gable && <RoofSlab tris={gable.roof} gables={gable.gables} design={design} />}
+      {kind === 'flat' && (
         <mesh position={[porch.x + porch.w / 2, flatY + 0.2, porch.y + porch.h / 2]} castShadow receiveShadow>
           <boxGeometry args={[porch.w + 1, 0.4, porch.h + 1]} />
           <meshStandardMaterial color={design.finishes.roofColor} roughness={0.8} />
@@ -185,46 +199,53 @@ function PorchMesh({ design, story, index, porch }: { design: Design; story: Sto
 
 function StairMesh({ design, stair }: { design: Design; stair: Stair }) {
   const g = stairGeometry(design, stair);
-  const v = DIR_VEC[stair.dir];
-  const rise = (g.top - g.bottom) / g.risers;
-  const tread = g.run / g.risers;
-  const angle = Math.atan2(v.y, v.x);
   const outside = isOutsideStair(stair);
   const color = outside ? '#d9d4cc' : '#cdbda6';
   const rail = design.finishes.trimColor;
-  const hyp = Math.hypot(g.run, g.top - g.bottom);
-  const slope = Math.atan2(g.top - g.bottom, g.run);
+  const T = TREAD_FT;
   return (
-    <group position={[stair.x, 0, stair.y]} rotation={[0, -angle, 0]}>
-      {Array.from({ length: g.risers }, (_, k) => {
-        // Solid steps counted down from the top: step k's tread is at top - k*rise.
-        const y = g.top - k * rise;
+    <group>
+      {g.flights.map((f, fi) => {
+        const angle = Math.atan2(f.dir.y, f.dir.x);
+        const fall = f.risers * g.rise;
+        const hyp = Math.hypot(f.run, fall);
+        const slope = Math.atan2(fall, f.run);
         return (
-          <mesh key={k} position={[(k + 0.5) * tread, (y + g.bottom) / 2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[tread + 0.02, Math.max(0.05, y - g.bottom), stair.widthFt]} />
-            <meshStandardMaterial color={color} roughness={0.8} />
-          </mesh>
+          <group key={fi} position={[f.start.x, 0, f.start.y]} rotation={[0, -angle, 0]}>
+            {Array.from({ length: f.risers }, (_, k) => {
+              // Solid steps counted down from the top of the flight.
+              const y = f.topLevel - (k + 1) * g.rise;
+              if (y - g.bottom < 0.02) return null;
+              return (
+                <mesh key={k} position={[(k + 0.5) * T, (y + g.bottom) / 2, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[T + 0.02, y - g.bottom, f.width]} />
+                  <meshStandardMaterial color={color} roughness={0.8} />
+                </mesh>
+              );
+            })}
+            {[-1, 1].map((sgn) => (
+              <group key={sgn}>
+                <mesh position={[f.run / 2, f.topLevel - fall / 2 + 3, (sgn * f.width) / 2]} rotation={[0, 0, -slope]}>
+                  <boxGeometry args={[hyp, 0.14, 0.16]} />
+                  <meshStandardMaterial color={outside ? '#9b2d24' : rail} roughness={0.5} />
+                </mesh>
+                {[0.1, 0.5, 0.9].map((t) => (
+                  <mesh key={t} position={[f.run * t, f.topLevel - fall * t + 1.5, (sgn * f.width) / 2]}>
+                    <boxGeometry args={[0.12, 3, 0.12]} />
+                    <meshStandardMaterial color={rail} />
+                  </mesh>
+                ))}
+              </group>
+            ))}
+          </group>
         );
       })}
-      {/* stringers and handrails on both sides */}
-      {[-1, 1].map((sgn) => (
-        <group key={sgn}>
-          <mesh position={[g.run / 2, (g.top + g.bottom) / 2 - 0.4, (sgn * stair.widthFt) / 2]} rotation={[0, 0, -slope]} castShadow>
-            <boxGeometry args={[hyp, 0.9, 0.15]} />
-            <meshStandardMaterial color={rail} roughness={0.6} />
-          </mesh>
-          <mesh position={[g.run / 2, (g.top + g.bottom) / 2 + 3, (sgn * stair.widthFt) / 2]} rotation={[0, 0, -slope]}>
-            <boxGeometry args={[hyp, 0.14, 0.18]} />
-            <meshStandardMaterial color={outside ? '#9b2d24' : rail} roughness={0.5} />
-          </mesh>
-          {[0.1, 0.5, 0.9].map((t) => (
-            <mesh key={t} position={[g.run * t, g.top - (g.top - g.bottom) * t + 1.5, (sgn * stair.widthFt) / 2]}>
-              <boxGeometry args={[0.12, 3, 0.12]} />
-              <meshStandardMaterial color={rail} />
-            </mesh>
-          ))}
-        </group>
-      ))}
+      {g.landing && (
+        <mesh position={[g.landing.x + g.landing.w / 2, (g.landing.level + g.bottom) / 2, g.landing.y + g.landing.h / 2]} castShadow receiveShadow>
+          <boxGeometry args={[g.landing.w, Math.max(0.05, g.landing.level - g.bottom), g.landing.h]} />
+          <meshStandardMaterial color={color} roughness={0.8} />
+        </mesh>
+      )}
     </group>
   );
 }

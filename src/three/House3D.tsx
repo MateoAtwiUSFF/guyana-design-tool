@@ -9,7 +9,7 @@ import { type RectSide, pitchedRoof, shedRoof } from './roof-geometry';
 import { Extras3D } from './Extras3D';
 import { OpeningFill } from './Opening3D';
 import { RoofSlab } from './RoofSlab';
-import { RAISED_FT, SLAB_FT, storyElevation } from '../model/levels';
+import { RAISED_FT, SLAB_FT, stairGeometry, storyElevation } from '../model/levels';
 
 export { storyElevation };
 const EXT_T = 0.5; // exterior wall thickness on screen
@@ -52,7 +52,7 @@ function StoryMeshes({ design, story, index }: { design: Design; story: Story; i
   const poly = useMemo(() => footprintPolygon(story), [story]);
   return (
     <group>
-      <Floor story={story} y={y0} />
+      <Floor story={story} y={y0} holes={stairHoles(design, index)} />
       {story.rooms.map((r) => <RoomFloor key={r.id} room={r} y={y0 + 0.02} />)}
       {story.walls.map((w) => (
         <WallMesh key={w.id} design={design} wall={w} openings={story.openings.filter((o) => o.wallId === w.id)} y0={y0} rim={index > 0} poly={poly} />
@@ -84,7 +84,13 @@ function RoomFloor({ room, y }: { room: Room; y: number }) {
   );
 }
 
-function Floor({ story, y }: { story: Story; y: number }) {
+/** Openings in a floor where a stair arrives from below. */
+const stairHoles = (design: Design, index: number) =>
+  (design.stairs ?? [])
+    .filter((s) => (s.from < 0 ? index === 0 : s.from + 1 === index))
+    .map((s) => stairGeometry(design, s).rect);
+
+function Floor({ story, y, holes = [] }: { story: Story; y: number; holes?: { x: number; y: number; w: number; h: number }[] }) {
   const geom = useMemo(() => {
     const poly = outlinePolygon(story);
     const b = storyBounds(story);
@@ -97,10 +103,17 @@ function Floor({ story, y }: { story: Story; y: number }) {
     ];
     // Shape in the XY plane, then rotate so plan y → world z.
     const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.y)));
+    for (const h of holes) {
+      const c = { x: h.x + h.w / 2, y: h.y + h.h / 2 };
+      if (!pointInPolygon(c, pts)) continue; // stair outside the house: no opening
+      shape.holes.push(new THREE.Path([
+        new THREE.Vector2(h.x, -h.y), new THREE.Vector2(h.x, -(h.y + h.h)), new THREE.Vector2(h.x + h.w, -(h.y + h.h)), new THREE.Vector2(h.x + h.w, -h.y),
+      ]));
+    }
     const g = new THREE.ExtrudeGeometry(shape, { depth: SLAB_FT, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
     return g;
-  }, [story]);
+  }, [story, JSON.stringify(holes)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!geom) return null;
   return (
     <mesh geometry={geom} position={[0, y - SLAB_FT, 0]} receiveShadow castShadow>

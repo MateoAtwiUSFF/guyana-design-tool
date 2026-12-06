@@ -78,25 +78,22 @@ const demeraraCottage: DesignSpec = {
     ],
     doors: [
       { on: 'front', at: 6.5, w: 5, style: 'double' },
-      { on: 'left', at: 4, w: 3 },
       { on: 0, at: 5, w: 3 }, { on: 0, at: 12, w: 2.67 }, { on: 0, at: 20, w: 2.67 },
       { on: 4, at: 12.5, w: 2.5 }, { on: 4, at: 20, w: 2.67 },
     ],
     windows: [
       { on: 'front', at: 19.5, w: 3.5, style: 'demerara' },
-      { on: 'left', at: 20, w: 3, style: 'jalousie' },
+      { on: 'left', at: 24.5, w: 2.5, style: 'jalousie' },
       { on: 'right', at: 20, w: 3, style: 'jalousie' },
       { on: 'right', at: 5, w: 3, style: 'jalousie' },
       { on: 'back', at: 20, w: 3, style: 'jalousie' },
       { on: 'back', at: 12.5, w: 2, h: 2, sill: 4.5, style: 'jalousie' },
       { on: 'back', at: 5, w: 3, h: 3, sill: 3.5, style: 'jalousie' },
+      { on: 'left', at: 4, w: 3, h: 3, sill: 3.5, style: 'jalousie' },
     ],
     porches: [{ x: 0, y: 26, w: 13, h: 6, roof: 'gable', pitch: 3, railing: true }],
   }],
-  stairs: [
-    { x: 6.5, y: 32, widthFt: 3.5, dir: 's', from: -1 },
-    { x: 0, y: 4, widthFt: 3, dir: 'w', from: -1 },
-  ],
+  stairs: [{ x: 4.75, y: 23, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' }],
 };
 
 // ── 2. MODERATE 800 ──────────────────────────────────────────────────────
@@ -153,30 +150,28 @@ const galleryHouse: DesignSpec = {
       ['Kitchen', 'kitchen', 0, 0, 10, 10],
       ['Bath', 'bathroom', 10, 0, 5, 10],
       ['Bedroom 2', 'bedroom', 15, 0, 10, 11],
+      ['Passage', 'other', 13, 11, 12, 10],
     ],
     doors: [
       { on: 'front', at: 6.5, w: 5, style: 'double' },
-      { on: 'left', at: 5, w: 3 },
       { on: 0, at: 5, w: 3 }, { on: 0, at: 14, w: 1.8 },
       { on: 3, at: 19, w: 2.67 }, { on: 5, at: 17, w: 2.67 },
       { on: 4, at: 19.5, w: 2.67 }, { on: 4, at: 14, w: 3 },
     ],
     windows: [
       { on: 'front', at: 19, w: 3.5, style: 'demerara' },
-      { on: 'left', at: 25, w: 3.5, style: 'demerara' },
+      { on: 'left', at: 29.5, w: 3, style: 'demerara' },
       { on: 'left', at: 14, w: 3, style: 'jalousie' },
       { on: 'right', at: 26.5, w: 3, style: 'jalousie' },
       { on: 'right', at: 5.5, w: 3, style: 'jalousie' },
       { on: 'back', at: 20, w: 3, style: 'jalousie' },
       { on: 'back', at: 12.5, w: 2, h: 2, sill: 4.5, style: 'jalousie' },
       { on: 'back', at: 5, w: 4, h: 3, sill: 3.5, style: 'jalousie' },
+      { on: 'left', at: 5, w: 3, h: 3, sill: 3.5, style: 'jalousie' },
     ],
     porches: [{ x: 0, y: 32, w: 25, h: 7, roof: 'main', pitch: 3, railing: true }],
   }],
-  stairs: [
-    { x: 12.5, y: 39, widthFt: 4, dir: 's', from: -1 },
-    { x: 0, y: 5, widthFt: 3, dir: 'w', from: -1 },
-  ],
+  stairs: [{ x: 4.75, y: 27, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' }],
 };
 
 // ── 3. MIDDLE 1,200 ──────────────────────────────────────────────────────
@@ -242,6 +237,14 @@ plantationPlan.windows = plantationPlan.windows!.map((w) =>
     ? { ...w, style: 'demerara', w: Math.min(w.w, 4) }
     : w.h === 2 ? w : { ...w, style: 'jalousie' },
 );
+// A raised house with an inside stair: outside doors open only onto the gallery.
+plantationPlan.windows = [
+  ...plantationPlan.windows!,
+  ...plantationPlan.doors!.filter((d) => d.on === 'back' || d.on === 'left').map((d) => ({ on: d.on, at: d.at, w: 3, h: 3, sill: 3.5, style: 'jalousie' as const })),
+];
+plantationPlan.doors = plantationPlan.doors!.filter((d) => d.on !== 'back' && d.on !== 'left');
+// The hall's side window moves clear of the stair.
+plantationPlan.windows = plantationPlan.windows!.map((w) => (w.on === 'left' && Math.abs(w.at - 31) < 0.01 ? { ...w, at: 37, w: 3 } : w));
 plantationPlan.rooms = plantationPlan.rooms.map((r) => (r[0] === 'Living' ? ['Hall', ...r.slice(1)] as typeof r : r));
 
 const plantationHouse: DesignSpec = {
@@ -257,10 +260,7 @@ const plantationHouse: DesignSpec = {
       { x: 30, y: 0, w: 8, h: 48, roof: 'main', pitch: 3, railing: true },
     ],
   }],
-  stairs: [
-    { x: 7, y: 48, widthFt: 5, dir: 's', from: -1 },
-    { x: 12.5, y: 0, widthFt: 3.5, dir: 'n', from: -1 },
-  ],
+  stairs: [{ x: 4.75, y: 34, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' }],
 };
 
 // ── 4. HIGH 1,800 ────────────────────────────────────────────────────────
@@ -383,10 +383,7 @@ const grandGallery: DesignSpec = {
       { x: 36, y: 0, w: 8, h: 58, roof: 'main', pitch: 3, railing: true },
     ],
   }],
-  stairs: [
-    { x: 18, y: 58, widthFt: 6, dir: 's', from: -1 },
-    { x: 44, y: 5, widthFt: 3.5, dir: 'e', from: -1 },
-  ],
+  stairs: [{ x: 15.75, y: 40, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' }],
 };
 
 // ── 5. YOUNG PROFESSIONAL 2,200 ──────────────────────────────────────────
@@ -398,7 +395,7 @@ const skylineHouse: DesignSpec = {
   stories: [
     {
       box: [0, 0, 30, 40],
-      walls: [[0, 28, 12, 28], [12, 28, 12, 40], [12, 34, 20, 34], [20, 34, 20, 40], [18, 16, 26, 16], [18, 16, 18, 23], [18, 23, 26, 23], [26, 16, 26, 30]],
+      walls: [[0, 28, 12, 28], [12, 28, 12, 40], [12, 34, 20, 34], [20, 34, 20, 40], [18, 16, 26, 16], [18, 16, 18, 23], [18, 23, 26, 23], [26, 16, 26, 30], [26, 30, 30, 30]],
       rooms: [
         ['Living', 'living', 0, 0, 18, 16],
         ['Kitchen', 'kitchen', 18, 0, 12, 16],
@@ -413,7 +410,7 @@ const skylineHouse: DesignSpec = {
         { on: 'back', at: 9, w: 10, style: 'sliding' },
         { on: 'front', at: 23, w: 4, style: 'double' },
         { on: 'right', at: 33, w: 3 },
-        { on: 1, at: 31, w: 2.67 }, { on: 2, at: 16, w: 2.5 }, { on: 5, at: 19.5, w: 2.67 },
+        { on: 1, at: 31, w: 2.67 }, { on: 2, at: 16, w: 2.5 }, { on: 5, at: 19.5, w: 2.67 }, { on: 8, at: 28, w: 3 },
       ],
       windows: [
         { on: 'back', at: 24, w: 4, h: 3, sill: 3.5 },
@@ -520,7 +517,6 @@ const bottomHouseFinished: DesignSpec = {
     },
   ],
   stairs: [
-    { x: 8, y: 52, widthFt: 4, dir: 's', from: 0, fromGround: true },
     { x: 4.75, y: 25.75, widthFt: 3, dir: 'n', from: 0, shape: 'u', turn: 'left' },
   ],
 };

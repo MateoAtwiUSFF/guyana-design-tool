@@ -7,6 +7,8 @@ import {
   columnCount,
   edgeLength,
   exposedRects,
+  footprintPolygon,
+  pointInPolygon,
   porchSides,
   exteriorPerimeter,
   footprintArea,
@@ -494,9 +496,11 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
   for (const stair of d.stairs ?? []) {
     const g = stairGeometry(d, stair);
     const risers = Math.max(1, Math.ceil(((g.top - g.bottom) * 12) / sp.riserIn - 1e-6));
-    const ext = isOutsideStair(stair);
+    const centre = { x: g.rect.x + g.rect.w / 2, y: g.rect.y + g.rect.h / 2 };
+    const fp0 = footprintPolygon(stories[0]!);
+    const ext = isOutsideStair(stair) && !(fp0 && pointInPolygon(centre, fp0));
     otherLines.push({
-      id: `stair-${stair.id}`, label: ext ? `Outside stair to floor ${stair.from + 2}` : `Stair, floor ${stair.from + 1} to ${stair.from + 2}`, qty: risers, unit: 'risers',
+      id: `stair-${stair.id}`, label: ext ? `Outside stair to floor ${stair.from + 2}` : stair.from < 0 ? 'Main stair, ground up to floor 1' : `Stair, floor ${stair.from + 1} to ${stair.from + 2}`, qty: risers, unit: 'risers',
       ...perUnit(risers, ext ? sp.exteriorMaterialUsdPerRiser : sp.interiorMaterialUsdPerRiser, ext ? sp.exteriorLaborUsdPerRiser : sp.interiorLaborUsdPerRiser),
       explain: `${risers} steps of about ${sp.riserIn}" to climb ${r1(g.top - g.bottom)} ft, ${stair.widthFt} ft wide, with handrails.`,
     });

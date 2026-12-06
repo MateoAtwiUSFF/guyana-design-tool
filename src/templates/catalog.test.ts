@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { estimate } from '../estimator/estimate';
 import { DEFAULT_SETTINGS as S } from '../estimator/settings';
-import { outlinePolygon, wallLength } from '../model/geometry';
+import { exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, wallLength } from '../model/geometry';
 import { stairGeometry } from '../model/levels';
 import { TEMPLATES } from './catalog';
 
@@ -47,11 +47,41 @@ describe('starting designs', () => {
         }
       });
 
-      it('no wall runs through an inside stair', () => {
-        for (const st of (d.stairs ?? []).filter((x) => x.from >= 0 && !x.fromGround)) {
+      it('main stairs are inside the house; only small entry steps are outside', () => {
+        const fp = footprintPolygon(d.stories[0]!)!;
+        for (const st of d.stairs ?? []) {
+          const g = stairGeometry(d, st);
+          const inside = pointInPolygon({ x: g.rect.x + g.rect.w / 2, y: g.rect.y + g.rect.h / 2 }, fp);
+          if (!inside) expect(g.top - g.bottom).toBeLessThanOrEqual(3);
+        }
+      });
+
+      it('every stair arrives with clear floor in front of its top step', () => {
+        for (const st of d.stairs ?? []) {
+          const g = stairGeometry(d, st);
+          const topFloor = d.stories[st.from + 1]!;
+          const n = { x: -g.flights[0]!.dir.x, y: -g.flights[0]!.dir.y };
+          const ahead = { x: st.x + n.x * 2.5, y: st.y + n.y * 2.5 };
+          if (st.from < 0 && !pointInPolygon({ x: g.rect.x + g.rect.w / 2, y: g.rect.y + g.rect.h / 2 }, footprintPolygon(topFloor)!)) continue; // entry steps
+          expect(pointInPolygon(ahead, footprintPolygon(topFloor)!)).toBe(true);
+          for (const w of topFloor.walls) {
+            for (let t = 0; t <= 1; t += 0.02) {
+              const x = w.a.x + (w.b.x - w.a.x) * t, y = w.a.y + (w.b.y - w.a.y) * t;
+              // No wall in the 2.5 ft landing zone straight off the top step.
+              const along = (x - st.x) * n.x + (y - st.y) * n.y, across = Math.abs((x - st.x) * n.y - (y - st.y) * n.x);
+              expect(along > 0.3 && along < 2.5 && across < st.widthFt / 2 - 0.2).toBe(false);
+            }
+          }
+        }
+      });
+
+      it('no wall runs through a stair', () => {
+        for (const st of d.stairs ?? []) {
+          const r0 = stairGeometry(d, st).rect;
+          if (st.from < 0 && !pointInPolygon({ x: r0.x + r0.w / 2, y: r0.y + r0.h / 2 }, footprintPolygon(d.stories[0]!)!)) continue;
           const r = stairGeometry(d, st).rect;
           const inset = { x0: r.x + 0.3, y0: r.y + 0.3, x1: r.x + r.w - 0.3, y1: r.y + r.h - 0.3 };
-          for (const floor of [d.stories[st.from]!, d.stories[st.from + 1]!]) {
+          for (const floor of [d.stories[st.from], d.stories[st.from + 1]].filter((f): f is NonNullable<typeof f> => !!f)) {
             for (const w of floor.walls) {
               // Sample along the wall; no sample may fall inside the stair.
               for (let t = 0; t <= 1; t += 0.02) {
@@ -61,6 +91,26 @@ describe('starting designs', () => {
             }
           }
         }
+      });
+
+      it('no outside door on a raised floor opens onto a drop', () => {
+        d.stories.forEach((st, si) => {
+          if (si === 0 && d.foundation !== 'raised') return;
+          const fp = footprintPolygon(st)!;
+          for (const o of st.openings.filter((x) => x.kind === 'door')) {
+            const w = st.walls.find((x) => x.id === o.wallId)!;
+            if (!w.exterior) continue;
+            const L = wallLength(w);
+            const c = { x: w.a.x + ((w.b.x - w.a.x) * o.offsetFt) / L, y: w.a.y + ((w.b.y - w.a.y) * o.offsetFt) / L };
+            const n = { x: -(w.b.y - w.a.y) / L, y: (w.b.x - w.a.x) / L };
+            const probe = [1, -1].map((sg) => ({ x: c.x + n.x * sg * 1.2, y: c.y + n.y * sg * 1.2 })).find((q) => !pointInPolygon(q, fp))!;
+            const onPorch = (st.porches ?? []).some((p) => probe.x > p.x && probe.x < p.x + p.w && probe.y > p.y && probe.y < p.y + p.h);
+            const onStair = (d.stairs ?? []).some((x) => Math.hypot(x.x - c.x, x.y - c.y) < 3);
+            const below = si > 0 ? d.stories[si - 1]! : null;
+            const onDeck = !!below && below.cover?.kind === 'deck' && exposedRects(below, st).some((r) => probe.x > r.x && probe.x < r.x + r.w && probe.y > r.y && probe.y < r.y + r.h);
+            expect(onPorch || onStair || onDeck).toBe(true);
+          }
+        });
       });
 
       it('every opening fits on its wall', () => {

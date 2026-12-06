@@ -121,10 +121,8 @@ export function Inspector() {
               {(Object.keys(ROOM_TYPES) as RoomType[]).map((k) => <option key={k} value={k}>{ROOM_TYPES[k].label}</option>)}
             </select>
           </label>
-          {!r.poly && <Num label="Width ft" value={r.w} step={0.5} onChange={(v) => upd((t) => { t.w = Math.max(3, v); })} />}
-          {!r.poly && <Num label="Depth ft" value={r.h} step={0.5} onChange={(v) => upd((t) => { t.h = Math.max(3, v); })} />}
         </div>
-        {r.auto && <p className="muted small">This room follows its walls. Move or add walls to change it.</p>}
+        <p className="muted small">Rooms are made from the walls. Move, add or remove walls to change a room's size; a space with no wall between two rooms becomes one combined room.</p>
         {mode === 'advanced' && (
           <div className="fields">
             {(['flooring', 'wallFinish', 'ceiling'] as const).map((k) => (

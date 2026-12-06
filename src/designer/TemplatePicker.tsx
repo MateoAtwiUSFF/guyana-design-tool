@@ -31,7 +31,7 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
     if (!confirmReplace()) return;
     load(t.build());
     setTool({ kind: 'select' });
-    setView('3d');
+    setView('2d');
     setPicker(false);
   };
   const scratch = () => {

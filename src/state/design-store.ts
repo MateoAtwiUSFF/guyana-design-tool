@@ -1,7 +1,7 @@
 // The design being edited, with undo/redo. Autosaved to this browser so work
 // is never lost without an account; saving to the cloud asks for login.
 import { create } from 'zustand';
-import { applySimpleRules } from '../model/faces';
+import { applySimpleRules, roomsFromWalls } from '../model/faces';
 import { emptyStory, newDesign } from '../model/factory';
 import type { Design, FurnitureKind, OpeningKind, RoomType } from '../model/types';
 
@@ -67,7 +67,7 @@ interface DesignState {
 const loadSaved = (): Design | null => {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as Design;
+    if (raw) return normalizeRooms(JSON.parse(raw) as Design);
   } catch {
     /* ignore */
   }
@@ -97,13 +97,19 @@ const loadMode = (): EditMode => {
   }
 };
 
-/** In simple mode, walls decide inside/outside and rooms by themselves. */
-const withSimpleRules = (prev: Design, next: Design): Design => {
+/**
+ * Rooms always follow the walls. In simple mode the walls also decide
+ * inside/outside by themselves.
+ */
+const withWallRules = (prev: Design, next: Design, simple: boolean): Design => {
   next.stories = next.stories.map((st, i) =>
-    JSON.stringify(st.walls) === JSON.stringify(prev.stories[i]?.walls) ? st : applySimpleRules(st),
+    JSON.stringify(st.walls) === JSON.stringify(prev.stories[i]?.walls) ? st : simple ? applySimpleRules(st) : roomsFromWalls(st),
   );
   return next;
 };
+
+/** Older designs (and drawn room boxes) become rooms generated from the walls. */
+export const normalizeRooms = (d: Design): Design => ({ ...d, stories: d.stories.map(roomsFromWalls) });
 
 export const useDesign = create<DesignState>((set, get) => ({
   design: saved ?? newDesign(),
@@ -127,7 +133,7 @@ export const useDesign = create<DesignState>((set, get) => ({
     const prev = get().design;
     let next = structuredClone(prev);
     fn(next);
-    if (effectiveMode(get()) === 'simple') next = withSimpleRules(prev, next);
+    next = withWallRules(prev, next, effectiveMode(get()) === 'simple');
     next.updatedAt = new Date().toISOString();
     autosave(next);
     set({ design: next, past: [...get().past, prev].slice(-MAX_HISTORY), future: [] });
@@ -136,7 +142,7 @@ export const useDesign = create<DesignState>((set, get) => ({
     const prev = get().design;
     let next = structuredClone(prev);
     fn(next);
-    if (effectiveMode(get()) === 'simple') next = withSimpleRules(prev, next);
+    next = withWallRules(prev, next, effectiveMode(get()) === 'simple');
     next.updatedAt = new Date().toISOString();
     autosave(next);
     set({ design: next });
@@ -158,7 +164,7 @@ export const useDesign = create<DesignState>((set, get) => ({
   },
   load: (d) => {
     autosave(d);
-    set({ design: structuredClone(d), past: [], future: [], selection: null, storyIndex: 0 });
+    set({ design: normalizeRooms(structuredClone(d)), past: [], future: [], selection: null, storyIndex: 0 });
   },
   setTool: (tool) => set({ tool, selection: null }),
   select: (selection) => set({ selection }),

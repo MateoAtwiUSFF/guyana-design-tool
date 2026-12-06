@@ -270,11 +270,8 @@ export function PlanEditor() {
           setDrag({ kind: 'furniture', id: hit.id, offset: { x: raw.x - f.x, y: raw.y - f.y } });
         } else if (hit?.kind === 'room') {
           const r = story.rooms.find((x) => x.id === hit.id)!;
-          // Automatic rooms follow the walls; only drawn rooms can be dragged.
-          if (!r.auto) {
-            checkpoint();
-            setDrag({ kind: 'roomMove', id: hit.id, offset: { x: raw.x - r.x, y: raw.y - r.y } });
-          }
+          // Rooms follow the walls: select to rename or change type, never drag.
+          void r;
         } else if (hit?.kind === 'porch' || hit?.kind === 'carport' || hit?.kind === 'stair') {
           const obj =
             hit.kind === 'porch' ? story.porches?.find((x) => x.id === hit.id)
@@ -517,15 +514,10 @@ export function PlanEditor() {
             </g>
           ))}
           {story.rooms.map((r) => {
-            const c = roomCenter(r);
             return (
             <g key={r.id}>
               <polygon points={roomPolygon(r).map((p) => `${p.x},${p.y}`).join(' ')} fill={ROOM_TYPES[r.type].color} opacity={0.85}
                 stroke={selection?.id === r.id ? 'var(--accent)' : 'none'} strokeWidth={3 * px} />
-              <text x={c.x} y={c.y} fontSize={13 * px} textAnchor="middle" className="room-label">{r.name}</text>
-              <text x={c.x} y={c.y + 15 * px} fontSize={11 * px} textAnchor="middle" className="room-sub">
-                {Math.round(roomArea(r))} sq ft
-              </text>
             </g>
             );
           })}
@@ -539,6 +531,17 @@ export function PlanEditor() {
               <g key={f.id} transform={`translate(${f.x} ${f.y}) rotate(${-f.rotation})`}>
                 <rect x={-c.w / 2} y={-c.d / 2} width={c.w} height={c.d} rx={0.2} fill="#fff" stroke={selection?.id === f.id ? 'var(--accent)' : '#7b8794'} strokeWidth={(selection?.id === f.id ? 3 : 1.2) * px} />
                 <text y={4 * px} fontSize={10 * px} textAnchor="middle" className="furn-label">{c.label}</text>
+              </g>
+            );
+          })}
+          {/* Room labels on top of furniture and stairs so they stay readable. */}
+          {story.rooms.map((r) => {
+            const c = roomCenter(r);
+            return (
+              <g key={`label-${r.id}`} pointerEvents="none">
+                <text x={c.x} y={c.y} fontSize={13 * px} textAnchor="middle" className="room-label room-label-halo">{r.name}</text>
+                <text x={c.x} y={c.y} fontSize={13 * px} textAnchor="middle" className="room-label">{r.name}</text>
+                <text x={c.x} y={c.y + 15 * px} fontSize={11 * px} textAnchor="middle" className="room-sub">{Math.round(roomArea(r))} sq ft</text>
               </g>
             );
           })}

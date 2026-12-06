@@ -4,6 +4,7 @@
 import type { TrimTier } from '../estimator/catalog';
 import { DEFAULT_SETTINGS } from '../estimator/settings';
 import { FURNITURE } from '../model/catalog';
+import { roomsFromWalls } from '../model/faces';
 import { emptyStory, rectWalls, uid } from '../model/factory';
 import type {
   Carport, Design, DoorStyle, Finishes, Furniture, FurnitureKind, LowerCover, Opening, Porch, RoofDesign, Room, RoomType, Stair, Story, Wall, WindowStyle,
@@ -114,7 +115,8 @@ export const buildDesign = (spec: DesignSpec, id: string): Design => {
     ];
     if (ss.porches) st.porches = ss.porches.map((p) => ({ ...p, id: uid('porch') }));
     if (ss.cover) st.cover = ss.cover;
-    return st;
+    // Rooms come from the walls; open-plan spaces become combined rooms ("Kitchen/Living").
+    return roomsFromWalls(st);
   });
   return {
     id,

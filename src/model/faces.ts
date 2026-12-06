@@ -132,53 +132,78 @@ const boundsRect = (poly: Pt[]) => {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 };
 
-/** Guess a room type for a new space from its size. */
-const guessType = (area: number, existing: Room[]): RoomType => {
+/** Guess a room type for a new space from its size and shape. */
+const guessType = (poly: Pt[], existing: Room[]): RoomType => {
+  const area = polygonArea(poly);
+  if (isPassage(poly)) return 'other';
   if (area <= 70) return 'bathroom';
   if (!existing.some((r) => r.type === 'living')) return 'living';
   if (!existing.some((r) => r.type === 'kitchen') && area < 160) return 'kitchen';
   return 'bedroom';
 };
 
-const nameFor = (type: RoomType, existing: Room[]) => {
+/** Long and narrow (average width under about 5 ft): a passage, not a room. */
+const isPassage = (poly: Pt[]) => {
+  const per = poly.reduce((acc, p, i) => acc + dist(p, poly[(i + 1) % poly.length]!), 0);
+  const b = boundsRect(poly);
+  return Math.min(b.w, b.h) < 5.5 || polygonArea(poly) / per < 2.6;
+};
+
+const nameFor = (type: RoomType, poly: Pt[], existing: Room[]) => {
+  if (type === 'other' && isPassage(poly)) return 'Passage';
   const n = existing.filter((r) => r.type === type).length + 1;
   return `${ROOM_TYPES[type].label}${n > 1 ? ` ${n}` : ''}`;
 };
 
+/** When one space holds several rooms, the one whose type matters most for cost leads. */
+const TYPE_PRIORITY: RoomType[] = ['kitchen', 'bathroom', 'bedroom', 'living', 'dining', 'laundry', 'garage', 'other'];
+
+/** "Kitchen/Living" for an open-plan space holding a kitchen and a living room. */
+export const combinedName = (types: RoomType[]): string =>
+  [...new Set(types.some((t) => t !== 'other') ? types.filter((t) => t !== 'other') : types)].sort((a, b) => TYPE_PRIORITY.indexOf(a) - TYPE_PRIORITY.indexOf(b)).map((t) => ROOM_TYPES[t].label).join('/');
+
 /**
- * Keep rooms in step with the walls: every enclosed space gets a room;
- * automatic rooms follow their space's new shape (keeping their name, type
- * and materials) and disappear with it; rooms the user drew are left alone.
+ * Rooms always follow the walls: every enclosed space is exactly one room.
+ * A space keeps the name, type and materials of the room that was in it; a
+ * space holding several rooms becomes one combined room ("Kitchen/Living");
+ * a new space gets a guessed type; rooms whose space is gone disappear.
  */
 export const syncRooms = (rooms: Room[], faces: Pt[][]): Room[] => {
   const out: Room[] = [];
-  const claimed = new Set<number>();
-  for (const r of rooms) {
-    if (!r.auto) { out.push(r); continue; }
-    const c = roomCenter(r);
-    const i = faces.findIndex((f, k) => !claimed.has(k) && pointInPolygon(c, f));
-    if (i < 0) continue; // its space is gone
-    claimed.add(i);
-    const poly = faces[i]!;
-    out.push({ ...r, poly, ...boundsRect(poly) });
+  const used = new Set<string>();
+  // Smallest spaces first, so a walled room inside a bigger open space keeps its own room.
+  const ordered = [...faces].sort((a, b) => polygonArea(a) - polygonArea(b));
+  for (const poly of ordered) {
+    if (polygonArea(poly) < 15) continue;
+    const inside = rooms.filter((r) => !used.has(r.id) && pointInPolygon(roomCenter(r), poly));
+    inside.forEach((r) => used.add(r.id));
+    const shape = { poly, ...boundsRect(poly), auto: true as const };
+    if (inside.length === 1) {
+      out.push({ ...inside[0]!, ...shape });
+    } else if (inside.length > 1) {
+      const lead = [...inside].sort((a, b) => TYPE_PRIORITY.indexOf(a.type) - TYPE_PRIORITY.indexOf(b.type))[0]!;
+      const types = inside.map((r) => r.type);
+      const name = new Set(types).size > 1 ? combinedName(types) : lead.name;
+      out.push({ ...lead, name, ...shape });
+    } else {
+      const type = guessType(poly, [...rooms, ...out]);
+      out.push({ id: uid('room'), name: nameFor(type, poly, out), type, ...shape });
+    }
   }
-  faces.forEach((poly, i) => {
-    if (claimed.has(i)) return;
-    // A space that already holds a room the user drew (e.g. open-plan kitchen + living) stays as it is.
-    if (out.some((r) => pointInPolygon(roomCenter(r), poly))) return;
-    const area = polygonArea(poly);
-    if (area < 15) return;
-    const type = guessType(area, out);
-    out.push({ id: uid('room'), name: nameFor(type, out), type, auto: true, poly, ...boundsRect(poly) });
-  });
   return out;
+};
+
+/** Rooms from the walls of a story (keeps rooms as they are while nothing is enclosed yet). */
+export const roomsFromWalls = (story: Story): Story => {
+  const faces = findFaces(story.walls);
+  return faces.length ? { ...story, rooms: syncRooms(story.rooms, faces) } : story;
 };
 
 /** Apply the simple-mode rules to a story after its walls change. */
 export const applySimpleRules = (story: Story): Story => {
   const faces = findFaces(story.walls);
   const walls = classifyWalls(story.walls, faces);
-  const rooms = syncRooms(story.rooms, faces);
+  const rooms = faces.length ? syncRooms(story.rooms, faces) : story.rooms;
   return { ...story, walls, rooms };
 };
 

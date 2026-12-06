@@ -93,7 +93,11 @@ const demeraraCottage: DesignSpec = {
     ],
     porches: [{ x: 0, y: 26, w: 13, h: 6, roof: 'gable', pitch: 3, railing: true }],
   }],
-  stairs: [{ x: 4.75, y: 23, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' }],
+  stairs: [
+    { x: 4.75, y: 23, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' },
+    // Compact front stair up to the gallery.
+    { x: 8.75, y: 32, widthFt: 3, dir: 's', from: -1, shape: 'u', turn: 'right' },
+  ],
 };
 
 // ── 2. MODERATE 800 ──────────────────────────────────────────────────────
@@ -171,7 +175,10 @@ const galleryHouse: DesignSpec = {
     ],
     porches: [{ x: 0, y: 32, w: 25, h: 7, roof: 'main', pitch: 3, railing: true }],
   }],
-  stairs: [{ x: 4.75, y: 27, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' }],
+  stairs: [
+    { x: 4.75, y: 27, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' },
+    { x: 14.125, y: 39, widthFt: 3, dir: 's', from: -1, shape: 'u', turn: 'right' },
+  ],
 };
 
 // ── 3. MIDDLE 1,200 ──────────────────────────────────────────────────────
@@ -260,7 +267,10 @@ const plantationHouse: DesignSpec = {
       { x: 30, y: 0, w: 8, h: 48, roof: 'main', pitch: 3, railing: true },
     ],
   }],
-  stairs: [{ x: 4.75, y: 34, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' }],
+  stairs: [
+    { x: 4.75, y: 34, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' },
+    { x: 10, y: 48, widthFt: 3, dir: 's', from: -1, shape: 'u', turn: 'right' },
+  ],
 };
 
 // ── 4. HIGH 1,800 ────────────────────────────────────────────────────────
@@ -383,7 +393,10 @@ const grandGallery: DesignSpec = {
       { x: 36, y: 0, w: 8, h: 58, roof: 'main', pitch: 3, railing: true },
     ],
   }],
-  stairs: [{ x: 15.75, y: 40, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' }],
+  stairs: [
+    { x: 15.75, y: 40, widthFt: 3, dir: 'n', from: -1, shape: 'u', turn: 'left' },
+    { x: 21.25, y: 58, widthFt: 3, dir: 's', from: -1, shape: 'u', turn: 'right' },
+  ],
 };
 
 // ── 5. YOUNG PROFESSIONAL 2,200 ──────────────────────────────────────────

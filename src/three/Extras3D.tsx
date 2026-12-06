@@ -240,12 +240,22 @@ function StairMesh({ design, stair }: { design: Design; stair: Stair }) {
           </group>
         );
       })}
-      {g.landing && (
-        <mesh position={[g.landing.x + g.landing.w / 2, (g.landing.level + g.bottom) / 2, g.landing.y + g.landing.h / 2]} castShadow receiveShadow>
-          <boxGeometry args={[g.landing.w, Math.max(0.05, g.landing.level - g.bottom), g.landing.h]} />
-          <meshStandardMaterial color={color} roughness={0.8} />
-        </mesh>
-      )}
+      {g.landing && ((L) => (
+        // A landing slab on four posts (not a solid block).
+        <group>
+          <mesh position={[g.landing.x + g.landing.w / 2, g.landing.level - 0.25, g.landing.y + g.landing.h / 2]} castShadow receiveShadow>
+            <boxGeometry args={[g.landing.w, 0.5, g.landing.h]} />
+            <meshStandardMaterial color={color} roughness={0.8} />
+          </mesh>
+          {g.landing.level - g.bottom > 0.6 &&
+            [[0, 0], [1, 0], [0, 1], [1, 1]].map(([fx, fz], i) => (
+              <mesh key={i} position={[L.x + 0.25 + fx! * (L.w - 0.5), (L.level - 0.5 + g.bottom) / 2, L.y + 0.25 + fz! * (L.h - 0.5)]} castShadow>
+                <boxGeometry args={[0.4, L.level - 0.5 - g.bottom, 0.4]} />
+                <meshStandardMaterial color={color} roughness={0.85} />
+              </mesh>
+            ))}
+        </group>
+      ))(g.landing)}
     </group>
   );
 }

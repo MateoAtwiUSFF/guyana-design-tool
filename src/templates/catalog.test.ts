@@ -47,12 +47,23 @@ describe('starting designs', () => {
         }
       });
 
+      it('a raised house has its main stair inside', () => {
+        if (d.foundation !== 'raised') return;
+        const fp = footprintPolygon(d.stories[0]!)!;
+        const inside = (d.stairs ?? []).filter((st) => st.from < 0).some((st) => {
+          const r = stairGeometry(d, st).rect;
+          return pointInPolygon({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, fp);
+        });
+        expect(inside).toBe(true);
+      });
+
       it('main stairs are inside the house; only small entry steps are outside', () => {
         const fp = footprintPolygon(d.stories[0]!)!;
         for (const st of d.stairs ?? []) {
           const g = stairGeometry(d, st);
           const inside = pointInPolygon({ x: g.rect.x + g.rect.w / 2, y: g.rect.y + g.rect.h / 2 }, fp);
-          if (!inside) expect(g.top - g.bottom).toBeLessThanOrEqual(3);
+          // Outside: small entry steps, or a compact U-shaped front stair (no long straight runs).
+          if (!inside) expect(g.top - g.bottom <= 3 || (st.shape === 'u' && Math.max(g.rect.w, g.rect.h) <= 10)).toBe(true);
         }
       });
 

@@ -3,6 +3,7 @@ import { estimate } from '../estimator/estimate';
 import { DEFAULT_SETTINGS as S } from '../estimator/settings';
 import { exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, wallLength } from '../model/geometry';
 import { stairGeometry } from '../model/levels';
+import { FURNITURE } from '../model/catalog';
 import { TEMPLATES } from './catalog';
 
 // Government minimums (CH&PA, Sept 2025).
@@ -122,6 +123,30 @@ describe('starting designs', () => {
             expect(onPorch || onStair || onDeck).toBe(true);
           }
         });
+      });
+
+      it('furniture is clear of door swings and of other furniture', () => {
+        for (const st of d.stories) {
+          const box = (f: (typeof st.furniture)[number]) => {
+            const c = FURNITURE[f.kind];
+            const [w, dd] = f.rotation % 180 === 0 ? [c.w, c.d] : [c.d, c.w];
+            return { x0: f.x - w / 2, y0: f.y - dd / 2, x1: f.x + w / 2, y1: f.y + dd / 2 };
+          };
+          const hit = (a: { x0: number; y0: number; x1: number; y1: number }, b: typeof a) => a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01 && a.y0 < b.y1 - 0.01 && b.y0 < a.y1 - 0.01;
+          const boxes = st.furniture.map(box);
+          boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(hit(a, b)).toBe(false)));
+          for (const o of st.openings.filter((x) => x.kind === 'door')) {
+            const w = st.walls.find((x) => x.id === o.wallId)!;
+            const L = wallLength(w), ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
+            const c = { x: w.a.x + ux * o.offsetFt, y: w.a.y + uy * o.offsetFt };
+            // The door leaf sweeps a square the width of the door on either side.
+            for (const side of [1, -1]) {
+              const pts = [-0.5, 0.5].flatMap((t) => [0, 1].map((k) => ({ x: c.x + ux * t * o.widthFt - uy * side * k * o.widthFt, y: c.y + uy * t * o.widthFt + ux * side * k * o.widthFt })));
+              const z = { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };
+              for (const b of boxes) expect(hit(z, b)).toBe(false);
+            }
+          }
+        }
       });
 
       it('every opening fits on its wall', () => {

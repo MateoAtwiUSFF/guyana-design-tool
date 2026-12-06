@@ -97,7 +97,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .wall.int { stroke: #5b6672; }
 .win { stroke: #3a87b8; }
 .door { stroke: #7a5a3a; fill: none; }
-.room-label-halo { stroke: rgba(255,255,255,0.85); stroke-width: 4px; paint-order: stroke; }
+.room-label-halo { stroke: rgba(255,255,255,0.9); stroke-linejoin: round; }
 .room-label { fill: #2b3540; font-weight: 600; pointer-events: none; }
 .room-sub, .wall-dim { fill: var(--muted); pointer-events: none; }
 .furn-label { fill: #55606b; pointer-events: none; }

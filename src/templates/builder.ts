@@ -58,32 +58,143 @@ const offsetOn = (w: Wall, at: number): number => {
 };
 
 /** Furniture placed automatically so every room looks lived-in. */
-const stage = (r: Room): Furniture[] => {
+interface Box { x0: number; y0: number; x1: number; y1: number }
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** Where each door swings (both sides of its wall), so furniture stays clear of it. */
+const doorZones = (st: Story): Box[] =>
+  st.openings.filter((o) => o.kind === 'door').flatMap((o) => {
+    const w = st.walls.find((x) => x.id === o.wallId);
+    if (!w) return [];
+    const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+    const ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
+    const pts = [-1, 1].flatMap((side) => [o.offsetFt - o.widthFt / 2 - 0.3, o.offsetFt + o.widthFt / 2 + 0.3].map((t) => ({
+      x: w.a.x + ux * t - uy * side * (o.widthFt + 0.3), y: w.a.y + uy * t + ux * side * (o.widthFt + 0.3),
+    })));
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    return [{ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }];
+  });
+
+const stage = (r: Room, blocked: Box[], walls: Wall[]): Furniture[] => {
   const out: Furniture[] = [];
-  const add = (kind: FurnitureKind, x: number, y: number, rotation = 0) => out.push({ id: uid('f'), kind, x, y, rotation });
-  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const inRoom = (b: Box) => b.x0 >= r.x + 0.15 && b.y0 >= r.y + 0.15 && b.x1 <= r.x + r.w - 0.15 && b.y1 <= r.y + r.h - 0.15;
+  const boxOf = (kind: FurnitureKind, x: number, y: number, rot: number): Box => {
+    const f = FURNITURE[kind];
+    const [w, d] = rot % 180 === 0 ? [f.w, f.d] : [f.d, f.w];
+    return { x0: x - w / 2, y0: y - d / 2, x1: x + w / 2, y1: y + d / 2 };
+  };
+  /** Try each spot in order; place at the first one inside the room and clear of doors and furniture. */
+  const place = (kind: FurnitureKind, spots: [number, number, number][]) => {
+    for (const [x, y, rot] of spots) {
+      const b = boxOf(kind, x, y, rot);
+      if (!inRoom(b) || blocked.some((z) => overlaps(z, b))) continue;
+      out.push({ id: uid('f'), kind, x, y, rotation: rot });
+      blocked.push(b);
+      return true;
+    }
+    return false;
+  };
+  const { x, y, w, h } = r;
+  const cx = x + w / 2, cy = y + h / 2;
+  /** Is there a real wall along this point of the room's edge (not an open side)? */
+  const wallAt = (px: number, py: number) =>
+    walls.some((wl) => {
+      const L = Math.hypot(wl.b.x - wl.a.x, wl.b.y - wl.a.y) || 1;
+      const t = ((px - wl.a.x) * (wl.b.x - wl.a.x) + (py - wl.a.y) * (wl.b.y - wl.a.y)) / (L * L);
+      if (t < 0 || t > 1) return false;
+      return Math.hypot(wl.a.x + t * (wl.b.x - wl.a.x) - px, wl.a.y + t * (wl.b.y - wl.a.y) - py) < 0.4;
+    });
+  /** Spots against real walls: top, bottom, left, right, at the middle and both ends. */
+  const alongWalls = (kind: FurnitureKind): [number, number, number][] => {
+    const f = FURNITURE[kind];
+    const m = f.d / 2 + 0.2;
+    const res: [number, number, number][] = [];
+    for (const t of [0.5, 0.2, 0.8]) {
+      if (wallAt(x + w * t, y)) res.push([x + w * t, y + m, 0]);
+      if (wallAt(x + w * t, y + h)) res.push([x + w * t, y + h - m, 0]);
+      if (wallAt(x, y + h * t)) res.push([x + m, y + h * t, 90]);
+      if (wallAt(x + w, y + h * t)) res.push([x + w - m, y + h * t, 90]);
+    }
+    return res;
+  };
+  /** Spots at either end of an already placed piece, on the same wall. */
+  const beside = (anchor: Furniture | undefined, kind: FurnitureKind): [number, number, number][] => {
+    if (!anchor) return [];
+    const a = FURNITURE[anchor.kind], f = FURNITURE[kind];
+    const gap = a.w / 2 + f.w / 2 + 0.1;
+    const shift = (a.d - f.d) / 2; // keep the backs against the same wall
+    const res: [number, number, number][] = [];
+    if (anchor.rotation % 180 === 0) {
+      const back = anchor.y < cy ? -shift : shift;
+      res.push([anchor.x + gap, anchor.y + back, 0], [anchor.x - gap, anchor.y + back, 0]);
+    } else {
+      const back = anchor.x < cx ? -shift : shift;
+      res.push([anchor.x + back, anchor.y + gap, 90], [anchor.x + back, anchor.y - gap, 90]);
+    }
+    return res;
+  };
+  /**
+   * Place several pieces side by side along one real wall, as a single run
+   * (a kitchen: fridge, counter, stove). All or nothing.
+   */
+  const placeRun = (kinds: FurnitureKind[]) => {
+    const fs = kinds.map((k) => FURNITURE[k]);
+    const len = fs.reduce((a, f) => a + f.w, 0) + 0.1 * (fs.length - 1);
+    for (const t of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+      for (const side of ['top', 'bottom', 'left', 'right'] as const) {
+        const horiz = side === 'top' || side === 'bottom';
+        const span = horiz ? w : h;
+        if (len > span - 0.3) continue;
+        const mid = Math.min(Math.max((horiz ? x : y) + span * t, (horiz ? x : y) + len / 2 + 0.15), (horiz ? x + w : y + h) - len / 2 - 0.15);
+        const edge = side === 'top' ? y : side === 'bottom' ? y + h : side === 'left' ? x : x + w;
+        const at = (s0: number) => (horiz ? wallAt(s0, edge) : wallAt(edge, s0));
+        if (![mid - len / 2 + 0.2, mid, mid + len / 2 - 0.2].every(at)) continue;
+        const inward = side === 'top' || side === 'left' ? 1 : -1;
+        let cur = mid - len / 2;
+        const spots = fs.map((f) => {
+          const along = cur + f.w / 2;
+          cur += f.w + 0.1;
+          const across = edge + inward * (f.d / 2 + 0.2);
+          return (horiz ? [along, across, 0] : [across, along, 90]) as [number, number, number];
+        });
+        const boxes = spots.map(([px, py, rot], i) => boxOf(kinds[i]!, px, py, rot));
+        if (!boxes.every((b) => inRoom(b) && !blocked.some((z) => overlaps(z, b)))) continue;
+        spots.forEach(([px, py, rot], i) => out.push({ id: uid('f'), kind: kinds[i]!, x: px, y: py, rotation: rot }));
+        blocked.push(...boxes);
+        return true;
+      }
+    }
+    return false;
+  };
+  const corners = (kind: FurnitureKind): [number, number, number][] => {
+    const f = FURNITURE[kind];
+    const a = f.w / 2 + 0.2, b = f.d / 2 + 0.2;
+    return [[x + a, y + b, 0], [x + w - a, y + b, 0], [x + a, y + h - b, 0], [x + w - a, y + h - b, 0]];
+  };
   switch (r.type) {
     case 'bedroom':
-      add('bed', cx, cy + 0.5);
-      if (r.w >= 10) add('wardrobe', r.x + 2.3, r.y + 1.2);
+      place('bed', alongWalls('bed'));
+      if (w >= 10 && h >= 10) place('wardrobe', corners('wardrobe'));
       break;
     case 'bathroom':
-      add('toilet', r.x + 1, r.y + 1.4);
-      if (r.w >= 4 && r.h >= 5) add('shower', r.x + r.w - 1.6, r.y + r.h - 1.6);
-      add('sink', r.x + r.w - 1.1, r.y + 1);
+      place('toilet', corners('toilet'));
+      if (w >= 4 && h >= 5) place('shower', corners('shower'));
+      place('sink', corners('sink'));
       break;
     case 'kitchen': {
-      const len = Math.min(FURNITURE.counter.w, r.w - 3);
-      if (len >= 4) add('counter', r.x + 0.5 + len / 2, r.y + 1.1);
-      add('stove', Math.min(r.x + len + 1.8, r.x + r.w - 1.4), r.y + 1.2);
-      add('fridge', r.x + r.w - 1.4, r.y + r.h - 1.4);
+      if (placeRun(['fridge', 'counter', 'stove'])) break;
+      if (placeRun(['fridge', 'counter'])) { place('stove', alongWalls('stove')); break; }
+      place('counter', alongWalls('counter'));
+      const counter = out.find((f) => f.kind === 'counter');
+      place('stove', [...beside(counter, 'stove'), ...alongWalls('stove')]);
+      place('fridge', [...beside(counter, 'fridge'), ...corners('fridge')]);
       break;
     }
     case 'living':
-      add('sofa', cx, r.y + r.h - 2.2);
+      place('sofa', alongWalls('sofa'));
       break;
     case 'dining':
-      add('table', cx, cy);
+      place('table', [[cx, cy, 0], [cx, cy, 90]]);
       break;
   }
   return out;
@@ -110,7 +221,7 @@ export const buildDesign = (spec: DesignSpec, id: string): Design => {
     st.openings = [...(ss.windows ?? []).map((o) => opening(o, 'window')), ...(ss.doors ?? []).map((o) => opening(o, 'door'))];
     st.rooms = ss.rooms.map(([name, type, x, y, w, h]) => ({ id: uid('room'), name, type, x, y, w, h }));
     st.furniture = [
-      ...st.rooms.filter((r) => !(ss.noStage ?? []).includes(r.name)).flatMap(stage),
+      ...((blocked) => st.rooms.filter((r) => !(ss.noStage ?? []).includes(r.name)).flatMap((r) => stage(r, blocked, st.walls)))(doorZones(st)),
       ...(ss.furniture ?? []).map(([kind, x, y, rot]) => ({ id: uid('f'), kind, x, y, rotation: rot ?? 0 })),
     ];
     if (ss.porches) st.porches = ss.porches.map((p) => ({ ...p, id: uid('porch') }));

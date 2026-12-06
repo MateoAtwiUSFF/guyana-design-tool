@@ -530,7 +530,9 @@ export function PlanEditor() {
             return (
               <g key={f.id} transform={`translate(${f.x} ${f.y}) rotate(${-f.rotation})`}>
                 <rect x={-c.w / 2} y={-c.d / 2} width={c.w} height={c.d} rx={0.2} fill="#fff" stroke={selection?.id === f.id ? 'var(--accent)' : '#7b8794'} strokeWidth={(selection?.id === f.id ? 3 : 1.2) * px} />
-                <text y={4 * px} fontSize={10 * px} textAnchor="middle" className="furn-label">{c.label}</text>
+                {!story.rooms.some((r) => { const rc = roomCenter(r); return Math.abs(rc.x - f.x) < c.w / 2 + 1 && Math.abs(rc.y - f.y) < c.d / 2 + 1; }) && (
+                  <text y={4 * px} fontSize={10 * px} textAnchor="middle" className="furn-label">{c.label}</text>
+                )}
               </g>
             );
           })}
@@ -539,7 +541,7 @@ export function PlanEditor() {
             const c = roomCenter(r);
             return (
               <g key={`label-${r.id}`} pointerEvents="none">
-                <text x={c.x} y={c.y} fontSize={13 * px} textAnchor="middle" className="room-label room-label-halo">{r.name}</text>
+                <text x={c.x} y={c.y} fontSize={13 * px} textAnchor="middle" className="room-label room-label-halo" strokeWidth={3 * px}>{r.name}</text>
                 <text x={c.x} y={c.y} fontSize={13 * px} textAnchor="middle" className="room-label">{r.name}</text>
                 <text x={c.x} y={c.y + 15 * px} fontSize={11 * px} textAnchor="middle" className="room-sub">{Math.round(roomArea(r))} sq ft</text>
               </g>

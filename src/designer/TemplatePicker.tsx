@@ -3,6 +3,9 @@ import { useMemo, useState } from 'react';
 import { estimate } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
 import { newDesign } from '../model/factory';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../cloud/auth-store';
+import { cloudEnabled } from '../cloud/client';
 import { useDesign } from '../state/design-store';
 import { useSettings } from '../state/settings-store';
 import { CATEGORIES, TEMPLATES, type TemplateInfo } from '../templates/catalog';
@@ -14,6 +17,7 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
   const { load, setPicker, setTool, setView } = useDesign.getState();
   const hasWork = useDesign((s) => s.design.stories.some((st) => st.walls.length > 0));
   const [filter, setFilter] = useState<Filter>('All');
+  const user = useAuth((s) => s.user);
 
   // Price every design once with the current settings.
   const prices = useMemo(() => {
@@ -58,6 +62,12 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
             <span className="plus">+</span>
             <span><b>Start from scratch</b><br /><span className="muted small">Draw your own walls</span></span>
           </button>
+          {cloudEnabled && (
+            <div className="picker-links">
+              <button className="chip" onClick={() => (user ? useAuth.getState().setMyDesigns(true) : useAuth.getState().openSignIn('to open your saved designs'))}>My saved designs</button>
+              <Link className="chip" to="/gallery">Community gallery</Link>
+            </div>
+          )}
           <div className="seg">
             {(['All', 'Modern', 'Classic'] as Filter[]).map((f) => (
               <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f === 'Classic' ? 'Classic Guyanese' : f}</button>

@@ -1,11 +1,14 @@
 // The design app: header, floor tabs, 2D plan or 3D view, tools, and panels.
 // Mobile: panels open as a bottom sheet. Desktop: panels sit on the right.
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { cloudEnabled } from '../cloud/client';
 import { estimate as runEstimate } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
 import { useDesign, useEditMode } from '../state/design-store';
 import { useSettings } from '../state/settings-store';
 import { Inspector } from './Inspector';
+import { AccountMenu, AccountMenuItems, SaveButton } from '../cloud/AccountControls';
 import { EstimatePanel, FinishesPanel, LearnPanel, RoofPanel, SharePanel } from './panels';
 import { PlanEditor } from './PlanEditor';
 import { BomModal, SpecsPanel } from './SpecsPanel';
@@ -78,6 +81,7 @@ export function Designer() {
         </a>
         <input className="design-name" value={design.name} onChange={(e) => change((d) => { d.name = e.target.value; })} aria-label="Design name" />
         <div className="top-actions">
+          <SaveButton />
           <button onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo">↶</button>
           <button onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo">↷</button>
           <div className="seg view-toggle">
@@ -91,11 +95,13 @@ export function Designer() {
             </div>
           )}
           <button onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu}>☰</button>
+          {isDesktop && <AccountMenu />}
         </div>
         {menu && (
           <div className="menu card" onClick={() => setMenu(false)}>
             <button onClick={() => useDesign.getState().setPicker(true)}>New design…</button>
             <button onClick={() => setPanel('share')}>Share</button>
+            {isDesktop ? cloudEnabled && <Link to="/gallery">Community gallery</Link> : <AccountMenuItems />}
             <button disabled={est.status !== 'ok'} onClick={() => exportDrawingSet(design, settings, est)}>Export drawing set (PDF)…</button>
             {mode === 'advanced' && <button onClick={() => setBomOpen(true)}>Materials list…</button>}
             {!isDesktop && <span className="menu-note">Advanced mode (every material, the materials list) is on the computer version.</span>}

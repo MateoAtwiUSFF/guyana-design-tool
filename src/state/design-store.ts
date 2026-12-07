@@ -56,6 +56,8 @@ interface DesignState {
   undo: () => void;
   redo: () => void;
   load: (d: Design) => void;
+  /** Link the design to its saved copy in the account (no undo step, no "changed" mark). */
+  setCloudId: (id: string | undefined) => void;
   setTool: (t: Tool) => void;
   select: (s: Selection) => void;
   setView: (v: ViewMode) => void;
@@ -165,6 +167,13 @@ export const useDesign = create<DesignState>((set, get) => ({
   load: (d) => {
     autosave(d);
     set({ design: normalizeRooms(structuredClone(d)), past: [], future: [], selection: null, storyIndex: 0 });
+  },
+  setCloudId: (id) => {
+    const design = { ...get().design };
+    if (id) design.cloudId = id;
+    else delete design.cloudId;
+    autosave(design);
+    set({ design });
   },
   setTool: (tool) => set({ tool, selection: null }),
   select: (selection) => set({ selection }),

@@ -6,6 +6,7 @@ import { estimate, perSqft } from '../estimator/estimate';
 import { formatGyd, formatUsd, usd } from '../estimator/money';
 import { steelPricePerLft } from '../estimator/steel';
 import { sampleDesign } from '../model/factory';
+import { GalleryReview } from '../cloud/GalleryReview';
 import { parseSettings, useSettings } from '../state/settings-store';
 
 type Kind = 'usd' | 'pct' | 'ft' | 'in' | 'num' | 'lb';
@@ -98,6 +99,10 @@ export function AdminPage() {
 
       <div className="admin-grid">
         <div className="admin-main">
+          <Card title="Gallery review" note="Designs people sent to the community gallery. Nothing is public until approved.">
+            <GalleryReview />
+          </Card>
+
           <Card title="Currency">
             {n({ label: 'Guyana dollars per US dollar', value: rate, step: 0.5, onChange: (v) => u((s) => { s.currency.gydPerUsd = v; }), help: 'The app shows clients GYD only.' })}
           </Card>

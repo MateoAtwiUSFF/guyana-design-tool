@@ -1,4 +1,5 @@
 // Side/bottom panels: roof, finishes, cost estimate, learning, sharing.
+import { GallerySubmit } from '../cloud/GallerySubmit';
 import { useEffect, useMemo, useState } from 'react';
 import type { Estimate } from '../estimator/estimate';
 import { perSqft } from '../estimator/estimate';
@@ -338,6 +339,7 @@ export function SharePanel({ estimate, settings }: { estimate: Estimate; setting
       <h3>Drawings</h3>
       <button className="btn" disabled={estimate.status !== 'ok'} onClick={() => exportDrawingSet(design, settings, estimate)}>Download drawing set (PDF)</button>
       <p className="muted small">Cover sheet, floor plans, four elevations, roof plan and door, window and room schedules, ready to print on 11 × 17 paper. Open the 3D view first to put a 3D picture on the cover.</p>
+      <GallerySubmit settings={settings} />
     </div>
   );
 }

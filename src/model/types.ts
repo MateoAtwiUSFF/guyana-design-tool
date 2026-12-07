@@ -207,6 +207,8 @@ export interface Design {
   customMaterials?: CatalogItem[];
   stairs?: Stair[];
   carports?: Carport[];
+  /** The id of this design's saved copy in the signed-in user's account. */
+  cloudId?: string;
   updatedAt: string;
 }
 

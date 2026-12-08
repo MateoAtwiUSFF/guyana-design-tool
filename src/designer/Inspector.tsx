@@ -101,6 +101,15 @@ export function Inspector() {
             </select>
           </label>
         </div>
+        {o.kind === 'door' && o.style !== 'sliding' && (
+          <div className="row-btns">
+            <button className="btn small" onClick={() => edit((s) => { const t = s.openings.find((x) => x.id === o.id)!; t.swingFlip = !t.swingFlip; })}>⇅ Swing to other side</button>
+            {(o.style ?? 'single') === 'single' && (
+              <button className="btn small" onClick={() => edit((s) => { const t = s.openings.find((x) => x.id === o.id)!; t.hingeFlip = !t.hingeFlip; })}>⇄ Hinge other end</button>
+            )}
+          </div>
+        )}
+        {o.kind === 'door' && o.style !== 'sliding' && <p className="muted small">Shortcut: F flips the swing{(o.style ?? 'single') === 'single' ? ', Shift+F the hinge' : ''}.</p>}
         {o.style === 'demerara' && <p className="muted small">The Demerara window: a sloping louvred shutter that shades the glass and lets air in even when it rains. A Guyanese original.</p>}
         {o.style === 'jalousie' && <p className="muted small">Jalousie windows are rows of glass louvres that tilt open for breeze.</p>}
         <p className="muted small">Each opening gets extra studs on both sides, a box header above and short "cripple" studs. Drag it along the wall to move it.</p>

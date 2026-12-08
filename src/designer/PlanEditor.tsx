@@ -470,13 +470,22 @@ export function PlanEditor() {
     });
   };
 
-  // Keyboard: Escape ends a chain, Enter finishes it, Delete removes selection.
+  // Keyboard: Escape ends a chain, Enter finishes it, Delete removes selection, F flips a door.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (e.key === 'Escape') setChain([]);
       if (e.key === 'Enter') finishChain(false);
       if ((e.key === 'Delete' || e.key === 'Backspace') && selection) deleteSelection();
+      // F flips a selected door's swing to the other side; Shift+F moves its hinge.
+      if ((e.key === 'f' || e.key === 'F') && selection?.kind === 'opening' && !e.ctrlKey && !e.metaKey) {
+        change((d) => {
+          const o = d.stories[storyIndex]!.openings.find((x) => x.id === selection.id);
+          if (o?.kind !== 'door') return;
+          if (e.shiftKey) o.hingeFlip = !o.hingeFlip;
+          else o.swingFlip = !o.swingFlip;
+        });
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

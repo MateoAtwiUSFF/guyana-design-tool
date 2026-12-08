@@ -37,6 +37,10 @@ export interface Opening {
   sillFt: number;
   /** Window or door style. Default: sliding window, single door. */
   style?: WindowStyle | DoorStyle;
+  /** Doors: swing to the other side of the wall (the wall's right-hand side). */
+  swingFlip?: boolean;
+  /** Single doors: hinge at the wall's `b` end instead of the `a` end. */
+  hingeFlip?: boolean;
 }
 
 export type RoomType = 'bedroom' | 'bathroom' | 'kitchen' | 'living' | 'dining' | 'laundry' | 'garage' | 'other';

@@ -27,9 +27,11 @@ export interface DoorSymbol {
 
 /**
  * @param wallThickFt  drawn thickness of the wall (for sliding panels)
- * @param swing        1 = opens to the wall's left-hand normal, -1 = the other side
+ * The door opens to the wall's left-hand side unless `o.swingFlip`; a single
+ * door hinges at the end nearer wall end `a` unless `o.hingeFlip`.
  */
-export const doorSymbol = (wall: Wall, o: Opening, wallThickFt: number, swing: 1 | -1 = 1): DoorSymbol => {
+export const doorSymbol = (wall: Wall, o: Opening, wallThickFt: number): DoorSymbol => {
+  const swing = o.swingFlip ? -1 : 1;
   const L = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y) || 1;
   const u = { x: (wall.b.x - wall.a.x) / L, y: (wall.b.y - wall.a.y) / L };
   const n = { x: -u.y * swing, y: u.x * swing };
@@ -58,7 +60,7 @@ export const doorSymbol = (wall: Wall, o: Opening, wallThickFt: number, swing: 1
     const half = o.widthFt / 2;
     return { leaves: [leafAt(s0, 1, half), leafAt(s1, -1, half)], panels: [] };
   }
-  return { leaves: [leafAt(s0, 1, o.widthFt)], panels: [] };
+  return { leaves: [o.hingeFlip ? leafAt(s1, -1, o.widthFt) : leafAt(s0, 1, o.widthFt)], panels: [] };
 };
 
 /** SVG path for a leaf's swing arc, from the open tip to the closed position. */

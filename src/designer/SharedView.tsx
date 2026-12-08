@@ -28,7 +28,7 @@ export function SharedView() {
       <header className="topbar">
         <a className="brand" href="/"><span className="logo">GF</span><span className="brand-text">House Designer</span></a>
         <div className="shared-title">{design.name}</div>
-        <button className="btn primary small" onClick={() => { useDesign.getState().load({ ...design, id: `copy_${Date.now()}` }); nav('/'); }}>Edit a copy</button>
+        <button className="btn primary small" onClick={() => { const st = useDesign.getState(); st.load({ ...design, id: `copy_${Date.now()}` }); st.setPicker(false); st.setView('2d'); nav('/'); }}>Edit a copy</button>
       </header>
       <main className="stage">
         <Suspense fallback={<div className="loading">Loading 3D…</div>}>

@@ -283,7 +283,10 @@ td.num { font-variant-numeric: tabular-nums; }
 @media (min-width: 640px) { .picker-grid { grid-template-columns: 1fr 1fr; } }
 
 /* ── shared view ─────────────────────────────────────── */
-.shared { height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
+/* Named areas: the top bar and stage carry grid-area names from the designer layout. */
+.shared { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: 100%; grid-template-areas: 'top' 'stage' 'foot'; }
+.shared > .stage { grid-area: stage; min-height: 0; position: relative; }
+.shared > .shared-foot { grid-area: foot; }
 .shared-title { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shared-foot { padding: 12px 16px; background: var(--surface); }
 .shared-msg { padding: 40px 20px; text-align: center; }

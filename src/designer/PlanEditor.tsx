@@ -1,5 +1,6 @@
 // 2D plan editor: draw walls, rooms, doors, windows and furniture with a
 // finger or mouse. One finger draws or moves; two fingers pan and zoom.
+import { doorSymbol, swingArcPath } from '../model/door-symbol';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FURNITURE, OPENING_DEFAULTS, ROOM_TYPES } from '../model/catalog';
 import { uid } from '../model/factory';
@@ -691,7 +692,19 @@ function WallShape({ wall, story, px, selected, selectedOpening }: { wall: Wall;
                 <line x1={p1.x - nx * t * 0.3} y1={p1.y - ny * t * 0.3} x2={p2.x - nx * t * 0.3} y2={p2.y - ny * t * 0.3} className="win" strokeWidth={1.5 * px} />
               </>
             ) : (
-              <path d={`M ${p1.x} ${p1.y} L ${p1.x + nx * o.widthFt} ${p1.y + ny * o.widthFt} A ${o.widthFt} ${o.widthFt} 0 0 1 ${p2.x} ${p2.y}`} className="door" strokeWidth={1.2 * px} />
+              ((sym) => (
+                <>
+                  {sym.leaves.map((l, i) => (
+                    <g key={i}>
+                      <path d={swingArcPath(l)} className="door-swing" strokeWidth={1 * px} />
+                      <polygon points={l.leaf.map((q) => `${q.x},${q.y}`).join(' ')} className="door-leaf" />
+                    </g>
+                  ))}
+                  {sym.panels.map((pts, i) => (
+                    <polygon key={i} points={pts.map((q) => `${q.x},${q.y}`).join(' ')} className="door-leaf" />
+                  ))}
+                </>
+              ))(doorSymbol(wall, o, t))
             )}
             {sel && <circle cx={c.x} cy={c.y} r={Math.max(h, 10 * px)} fill="none" stroke="var(--accent)" strokeWidth={2.5 * px} />}
           </g>

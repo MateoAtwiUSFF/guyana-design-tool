@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { applySimpleRules, roomsFromWalls } from '../model/faces';
 import { emptyStory, newDesign } from '../model/factory';
+import type { TrimTier } from '../estimator/catalog';
 import type { Design, FurnitureKind, OpeningKind, RoomType } from '../model/types';
 
 const KEY = 'gdt.design.v1';
@@ -90,6 +91,20 @@ const autosave = (d: Design) => {
 };
 
 const MAX_HISTORY = 100;
+
+/** The price tier the visitor chose on the start screen (good / better / best). */
+const TIER_KEY = 'gdt.tier';
+export const preferredTier = (): TrimTier | null => {
+  try {
+    const t = localStorage.getItem(TIER_KEY);
+    return t === 'pleasant' || t === 'comfortable' || t === 'extensive' ? t : null;
+  } catch {
+    return null;
+  }
+};
+export const setPreferredTier = (t: TrimTier) => {
+  try { localStorage.setItem(TIER_KEY, t); } catch { /* ignore */ }
+};
 const MODE_KEY = 'gdt.mode';
 const loadMode = (): EditMode => {
   try {

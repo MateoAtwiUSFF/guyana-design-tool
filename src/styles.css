@@ -97,6 +97,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .wall.int { stroke: #5b6672; }
 .win { stroke: #3a87b8; }
 .door { stroke: #7a5a3a; fill: none; }
+.door-swing { stroke: #1d2733; fill: none; }
+.door-leaf { fill: #1d2733; stroke: none; }
 .room-label-halo { stroke: rgba(255,255,255,0.9); stroke-linejoin: round; }
 .room-label { fill: #2b3540; font-weight: 600; pointer-events: none; }
 .room-sub, .wall-dim { fill: var(--muted); pointer-events: none; }
@@ -410,3 +412,16 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .review-body .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .review-body .btn { text-decoration: none; }
 @media (max-width: 520px) { .review-row { flex-direction: column; } .review-thumb { flex-basis: auto; } }
+
+/* ── price tier on the start screen, and what the price includes ── */
+.tier-pick h2 { font-size: 1.05rem; margin: 14px 0 8px; }
+.tier-pick .tier b { font-size: 1.05rem; }
+@media (min-width: 640px) { .tier-pick .tiers { grid-template-columns: repeat(3, 1fr); } }
+.included { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.included h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.included ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.included li { display: flex; gap: 8px; align-items: baseline; font-size: 0.88rem; }
+.included li .tick { color: var(--ok); font-weight: 700; }
+.included li.off { color: var(--muted); text-decoration: line-through; }
+.included label { display: flex; gap: 8px; align-items: center; font-size: 0.88rem; cursor: pointer; }
+.included .not-in { margin-top: 8px; }

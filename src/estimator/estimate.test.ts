@@ -216,3 +216,34 @@ describe('lower roofs and decks', () => {
     expect(e.sections[0]!.lines.some((l) => l.id.startsWith('lower-roof') || l.id.startsWith('deck'))).toBe(false);
   });
 });
+
+describe('mono-slope roof', () => {
+  const shed = (overhangs?: Design['roof']['overhangs']) => {
+    const d = newDesign(S);
+    d.stories[0]!.walls = rectWalls(0, 0, 30, 20);
+    d.roof = { ...d.roof, type: 'shed', pitch: 3, overhangFt: 1, highSide: 'back', ...(overhangs ? { overhangs } : {}) };
+    return d;
+  };
+  const line = (d: Design, id: string) => estimate(S, d).sections.flatMap((s) => s.lines).find((l) => l.id === id);
+
+  it('frames the high wall and the two end triangles', () => {
+    const roofWalls = line(shed(), 'roof-walls')!;
+    expect(roofWalls.label).toBe('High wall and end framing');
+    expect(roofWalls.qty).toBeGreaterThan(0);
+  });
+
+  it('prices the roof on its full slope span and the overhang on each side', () => {
+    // 30 × 20 plan, slopes across the 20 ft depth.
+    const o = { front: 3, back: 0.5, left: 1, right: 2 };
+    const roof = line(shed(o), 'roof')!;
+    const fb = o.front + o.back, lr = o.left + o.right;
+    expect(roof.qty).toBeCloseTo(600 + 30 * fb + 20 * lr + fb * lr, 1);
+    expect(roof.label).toContain('mono-slope');
+  });
+
+  it('a bigger overhang on one side costs more', () => {
+    const a = estimate(S, shed({ front: 1, back: 1, left: 1, right: 1 }));
+    const b = estimate(S, shed({ front: 4, back: 1, left: 1, right: 1 }));
+    expect(b.totalUsd.gt(a.totalUsd)).toBe(true);
+  });
+});

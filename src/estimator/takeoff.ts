@@ -12,6 +12,7 @@
 // Gable ends and parapets are framed with the top floor's members.
 import { exteriorPerimeter, junctions, openingsOnWall, storyBounds, wallLength } from '../model/geometry';
 import type { Design, Story } from '../model/types';
+import { monoSlope } from '../model/roof';
 import { findProfile } from './steel';
 import type { FloorFraming, Settings, StudRule } from './settings';
 
@@ -27,7 +28,11 @@ export type PieceRole =
   | 'gable stud'
   | 'gable track'
   | 'parapet stud'
-  | 'parapet track';
+  | 'parapet track'
+  | 'high wall stud'
+  | 'high wall track'
+  | 'end wall stud'
+  | 'end wall track';
 
 export interface Piece {
   storyIndex: number;
@@ -122,7 +127,7 @@ export const storyTakeoff = (
 
 /** Rise of a pitched roof over its span (gable/hip), feet. */
 export const roofRise = (design: Design, span: number): number =>
-  design.roof.type === 'flat' ? 0 : (span / 2) * (design.roof.pitch / 12);
+  design.roof.type === 'flat' ? 0 : (design.roof.type === 'shed' ? span : span / 2) * (design.roof.pitch / 12);
 
 /** The roof span: the side perpendicular to the ridge. */
 export const roofSpan = (design: Design, story: Story): number => {
@@ -130,6 +135,7 @@ export const roofSpan = (design: Design, story: Story): number => {
   if (!b) return 0;
   const axis = design.roof.ridgeAxis === 'auto' ? (b.width >= b.depth ? 'x' : 'y') : design.roof.ridgeAxis;
   if (design.roof.type === 'gable') return axis === 'x' ? b.depth : b.width;
+  if (design.roof.type === 'shed') return monoSlope(b, design.roof).span;
   return Math.min(b.width, b.depth);
 };
 
@@ -149,6 +155,17 @@ export const roofWallTakeoff = (settings: Settings, design: Design, framing: Flo
       out.push({ storyIndex: top, role: 'gable stud', code: framing.stud, pieces: 2 * studs, lengthFt: rise / 2 });
       const rake = Math.hypot(span / 2, rise);
       out.push({ storyIndex: top, role: 'gable track', code: framing.track, pieces: 4, lengthFt: rake });
+    }
+  } else if (design.roof.type === 'shed') {
+    const b = storyBounds(story);
+    const { span, length } = b ? monoSlope(b, design.roof) : { span: 0, length: 0 };
+    const rise = roofRise(design, span);
+    if (span > 0 && rise > 0) {
+      // The high wall carries full-height studs; the two end triangles average half the rise.
+      out.push({ storyIndex: top, role: 'high wall stud', code: framing.stud, pieces: countAtSpacing(length, oc) + 1, lengthFt: rise });
+      out.push({ storyIndex: top, role: 'high wall track', code: framing.track, pieces: 2, lengthFt: length });
+      out.push({ storyIndex: top, role: 'end wall stud', code: framing.stud, pieces: 2 * (countAtSpacing(span, oc) + 1), lengthFt: rise / 2 });
+      out.push({ storyIndex: top, role: 'end wall track', code: framing.track, pieces: 2, lengthFt: Math.hypot(span, rise) });
     }
   } else if (design.roof.type === 'flat' && design.roof.parapetFt > 0) {
     const perim = exteriorPerimeter(story);

@@ -73,9 +73,21 @@ export interface TrimPackage {
   insulation: string;
   /** Multiplies the electrical and plumbing allowances (more outlets, fixtures). */
   servicesFactor: number;
+  /** Multiplies the water tank/pump and septic allowances. */
+  utilitiesFactor: number;
+  /**
+   * Multiplies labour on the foundation, finishes and services (not the steel
+   * framing, which keeps its own labour rule): local crews vs. a full contractor.
+   */
+  laborFactor: number;
+  /** Builder overhead and profit, added on top of everything else (0..1). */
+  overheadPct: number;
 }
 
-export type SpecSlot = Exclude<keyof TrimPackage, 'label' | 'description' | 'servicesFactor'>;
+/** Tier fields that are numbers, not catalog choices. */
+export type TierNumber = 'servicesFactor' | 'utilitiesFactor' | 'laborFactor' | 'overheadPct';
+
+export type SpecSlot = Exclude<keyof TrimPackage, 'label' | 'description' | TierNumber>;
 
 export const SLOT_LABELS: Record<SpecSlot, string> = {
   flooring: 'Floors (dry rooms)',
@@ -150,36 +162,36 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
   each('door-solid', 'Solid-core door', 'interior-door', 260, 100, 'Heavier, quieter, feels solid.'),
   each('door-premium', 'Solid hardwood-look door, premium hardware', 'interior-door', 420, 120, 'Statement doors with lever handles.'),
   // Kitchens (one per kitchen)
-  each('kitchen-basic', 'PVC cupboards, laminate top', 'kitchen', 3500, 900, 'Termite-proof cupboards with a laminate countertop and single sink.'),
-  each('kitchen-standard', 'Plywood cupboards, granite top', 'kitchen', 6000, 1500, 'Granite countertop, double sink, more storage.'),
+  each('kitchen-basic', 'PVC cupboards, laminate top', 'kitchen', 1600, 400, 'Termite-proof cupboards with a laminate countertop and single sink.'),
+  each('kitchen-standard', 'Plywood cupboards, granite top', 'kitchen', 3500, 800, 'Granite countertop, double sink, more storage.'),
   each('kitchen-premium', 'Quartz top, island, soft-close', 'kitchen', 11000, 2500, 'Quartz countertops, an island and soft-close drawers.'),
   // Bathrooms (one per bathroom)
-  each('bath-basic', 'Basic fixtures', 'bathroom', 900, 500, 'Toilet, basin and shower.'),
-  each('bath-standard', 'Standard fixtures + vanity', 'bathroom', 1500, 900, 'Vanity cabinet, mixer taps and a glass shower screen.'),
+  each('bath-basic', 'Basic fixtures', 'bathroom', 650, 300, 'Toilet, basin and shower.'),
+  each('bath-standard', 'Standard fixtures + vanity', 'bathroom', 1200, 500, 'Vanity cabinet, mixer taps and a glass shower screen.'),
   each('bath-premium', 'Premium fixtures', 'bathroom', 3000, 1400, 'Wall-hung toilet, double vanity, rain shower.'),
 ];
 
 export const DEFAULT_TRIM_TIERS: Record<TrimTier, TrimPackage> = {
   pleasant: {
-    label: 'Pleasant',
+    label: 'Good',
     description: 'Neat and practical: ceramic tile, PVC ceilings, painted walls, termite-proof cupboards.',
     flooring: 'ceramic-16', wetFlooring: 'ceramic-16', wallFinish: 'gypsum-paint', wetWallFinish: 'mr-board-paint',
     ceiling: 'pvc-ceiling', interiorDoor: 'door-hollow', kitchen: 'kitchen-basic', bathroom: 'bath-basic',
-    insulation: 'mineral-wool', servicesFactor: 1,
+    insulation: 'mineral-wool', servicesFactor: 1, utilitiesFactor: 1, laborFactor: 0.4, overheadPct: 0,
   },
   comfortable: {
-    label: 'Comfortable',
+    label: 'Better',
     description: 'A step up: porcelain floors, gypsum ceilings, tiled wet areas, granite kitchen.',
     flooring: 'porcelain-24', wetFlooring: 'porcelain-24', wallFinish: 'gypsum-paint', wetWallFinish: 'mr-board-tile',
     ceiling: 'gypsum-ceiling', interiorDoor: 'door-solid', kitchen: 'kitchen-standard', bathroom: 'bath-standard',
-    insulation: 'mineral-wool', servicesFactor: 1.15,
+    insulation: 'mineral-wool', servicesFactor: 1.4, utilitiesFactor: 1.5, laborFactor: 0.55, overheadPct: 0.04,
   },
   extensive: {
-    label: 'Extensive',
+    label: 'Best',
     description: 'High end: wood-look and marble-look floors, full-height tile, coved ceilings, quartz kitchen.',
     flooring: 'wood-look-porcelain', wetFlooring: 'marble-look-porcelain', wallFinish: 'gypsum-premium-paint', wetWallFinish: 'porcelain-wall',
     ceiling: 'gypsum-coved', interiorDoor: 'door-premium', kitchen: 'kitchen-premium', bathroom: 'bath-premium',
-    insulation: 'mineral-wool', servicesFactor: 1.35,
+    insulation: 'mineral-wool', servicesFactor: 2.2, utilitiesFactor: 2.5, laborFactor: 0.9, overheadPct: 0.08,
   },
 };
 

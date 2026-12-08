@@ -7,6 +7,7 @@ import { formatGyd, formatUsd, usd } from '../estimator/money';
 import { steelPricePerLft } from '../estimator/steel';
 import { sampleDesign } from '../model/factory';
 import { GalleryReview } from '../cloud/GalleryReview';
+import { tierSpread } from '../templates/tier-pricing';
 import { parseSettings, useSettings } from '../state/settings-store';
 
 type Kind = 'usd' | 'pct' | 'ft' | 'in' | 'num' | 'lb';
@@ -282,7 +283,7 @@ export function AdminPage() {
             <Text label="Trim colours (comma separated)" value={settings.finishes.trimColors.join(', ')} onChange={(v) => u((s) => { s.finishes.trimColors = v.split(',').map((x) => x.trim()).filter(Boolean); })} />
           </Card>
 
-          <Card title="Finish levels" note="What each level (Pleasant / Comfortable / Extensive) puts on each surface. Clients in simple mode only choose the level; advanced users can override any surface.">
+          <Card title="Finish levels" note="What each level (Good / Better / Best) puts on each surface. Clients in simple mode only choose the level; advanced users can override any surface.">
             <TrimLevels />
           </Card>
 
@@ -488,9 +489,24 @@ function TrimLevels() {
             ))}
           </tr>
         ))}
+        {([
+          ['servicesFactor', 'Electrical and plumbing ×', 1],
+          ['utilitiesFactor', 'Water tank and septic ×', 1],
+          ['laborFactor', 'Labour × (not framing)', 1],
+          ['overheadPct', 'Builder overhead and profit %', 100],
+        ] as const).map(([key, label, k]) => (
+          <tr key={key}>
+            <td>{label}</td>
+            {TRIM_TIERS.map((t) => (
+              <td key={t}>
+                <input type="number" step={k === 100 ? 1 : 0.05} value={+(settings.trimTiers[t][key] * k).toFixed(3)} onChange={(e) => update((s) => { s.trimTiers[t][key] = Number(e.target.value) / k; })} />
+              </td>
+            ))}
+          </tr>
+        ))}
         <tr>
-          <td>Electrical and plumbing ×</td>
-          {TRIM_TIERS.map((t) => <td key={t}><input type="number" step={0.05} value={settings.trimTiers[t].servicesFactor} onChange={(e) => update((s) => { s.trimTiers[t].servicesFactor = Number(e.target.value); })} /></td>)}
+          <td>Typical price per sq ft</td>
+          {TRIM_TIERS.map((t) => <td key={t} className="gyd">{tierSpread(settings, t)}</td>)}
         </tr>
       </tbody>
     </table>

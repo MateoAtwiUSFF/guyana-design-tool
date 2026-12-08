@@ -20,8 +20,23 @@ const mergeDefaults = (base: unknown, saved: unknown): unknown => {
   return saved === undefined || saved === null || typeof saved !== typeof base ? base : saved;
 };
 
+/**
+ * Version 3 recalibrated prices into three tiers (Dec 2026). Settings saved
+ * before that keep their other edits, but take the new price database, tier
+ * factors, allowances and foundation prices.
+ */
+const migrate = (saved: unknown): unknown => {
+  if (!saved || typeof saved !== 'object') return saved;
+  const s = { ...(saved as Record<string, unknown>) };
+  if (typeof s.version !== 'number' || s.version < 3) {
+    for (const k of ['catalog', 'trimTiers', 'allowances', 'foundation']) delete s[k];
+    s.version = DEFAULT_SETTINGS.version;
+  }
+  return s;
+};
+
 export const parseSettings = (json: string): Settings =>
-  mergeDefaults(DEFAULT_SETTINGS, JSON.parse(json)) as Settings;
+  mergeDefaults(DEFAULT_SETTINGS, migrate(JSON.parse(json))) as Settings;
 
 const load = (): Settings => {
   try {

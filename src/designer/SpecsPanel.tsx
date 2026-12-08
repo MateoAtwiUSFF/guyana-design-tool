@@ -1,4 +1,4 @@
-// Finish level (Pleasant / Comfortable / Extensive) and what it includes.
+// Finish level (Good / Better / Best) and what it includes.
 // Simple mode: pick a level and see the specs. Advanced mode: change any
 // material, add your own, and open the full materials list.
 import { Fragment, useMemo, useState } from 'react';
@@ -9,7 +9,7 @@ import { formatGyd, usd } from '../estimator/money';
 import type { Settings } from '../estimator/settings';
 import { itemsOf, slotItem, trimOf } from '../estimator/specs';
 import { uid } from '../model/factory';
-import { useDesign, useEditMode } from '../state/design-store';
+import { setPreferredTier, useDesign, useEditMode } from '../state/design-store';
 
 const SLOTS = Object.keys(SLOT_LABELS) as SpecSlot[];
 
@@ -30,7 +30,7 @@ export function SpecsPanel({ settings, onOpenBom }: { settings: Settings; onOpen
     return out;
   }, [settings, design]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setTrim = (t: TrimTier) => change((d) => { d.specs = { ...(d.specs ?? { trim: t }), trim: t }; });
+  const setTrim = (t: TrimTier) => { setPreferredTier(t); change((d) => { d.specs = { ...(d.specs ?? { trim: t }), trim: t }; }); };
   const setSlot = (slot: SpecSlot, id: string | undefined) =>
     change((d) => {
       d.specs = { ...(d.specs ?? { trim }) };

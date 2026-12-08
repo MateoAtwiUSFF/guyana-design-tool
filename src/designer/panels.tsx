@@ -2,18 +2,56 @@
 import { GallerySubmit } from '../cloud/GallerySubmit';
 import { useEffect, useMemo, useState } from 'react';
 import type { Estimate } from '../estimator/estimate';
-import { perSqft } from '../estimator/estimate';
+import { perSqft, SCOPE_ITEMS, type ScopeId, scopeOf } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
 import type { Settings } from '../estimator/settings';
 import { itemsOf } from '../estimator/specs';
 import { DEFAULT_COVER } from '../model/factory';
 import { exposedRects } from '../model/geometry';
-import type { RoofType } from '../model/types';
-import { useDesign } from '../state/design-store';
+import { OPPOSITE, PLAN_SIDES, sideOverhangs } from '../model/roof';
+import type { PlanSide, RoofType } from '../model/types';
+import { useDesign, useEditMode } from '../state/design-store';
 import { facebookShareUrl, shareUrl, whatsappShareUrl } from '../state/share';
 import { exportDrawingSet } from '../export/exportPdf';
 
 const g = (s: Settings) => (v: Estimate['totalUsd']) => formatGyd(v, s.currency.gydPerUsd);
+
+const SIDE_LABEL: Record<PlanSide, string> = { front: 'Front', back: 'Back', left: 'Left', right: 'Right' };
+
+/** Mono-slope: which side is high, and the overhang on each side. */
+function MonoSlopeControls() {
+  const design = useDesign((s) => s.design);
+  const change = useDesign((s) => s.change);
+  const r = design.roof;
+  const high = r.highSide ?? 'back';
+  const o = sideOverhangs(r);
+  const low = OPPOSITE[high];
+  const hint = (side: PlanSide) => (side === high ? ' (high side)' : side === low ? ' (low side, gutter)' : '');
+  return (
+    <>
+      <span className="small">High side</span>
+      <div className="seg small">
+        {PLAN_SIDES.map((side) => (
+          <button key={side} className={high === side ? 'on' : ''} onClick={() => change((d) => { d.roof.highSide = side; })}>{SIDE_LABEL[side]}</button>
+        ))}
+      </div>
+      <h3>Overhang on each side</h3>
+      {PLAN_SIDES.map((side) => (
+        <Range
+          key={side}
+          label={`${SIDE_LABEL[side]}${hint(side)}`}
+          value={o[side]}
+          min={0}
+          max={6}
+          step={0.25}
+          unit=" ft"
+          onChange={(v) => change((d) => { d.roof.overhangs = { ...sideOverhangs(d.roof), [side]: v }; })}
+        />
+      ))}
+      <p className="muted small">A deeper overhang on the sunny or rainy side shades windows and keeps walls dry. Front is the side at the bottom of the plan.</p>
+    </>
+  );
+}
 
 export function RoofPanel() {
   const design = useDesign((s) => s.design);
@@ -23,6 +61,7 @@ export function RoofPanel() {
   const types: { id: RoofType; label: string; note: string }[] = [
     { id: 'gable', label: 'Gable', note: 'Two slopes meeting at a ridge, with triangle walls at the ends. Simple and good for rain.' },
     { id: 'hip', label: 'Hip', note: 'Slopes on all four sides. Stands up better to strong wind.' },
+    { id: 'shed', label: 'Mono-slope', note: 'One slope from a high wall down to a low wall. Clean modern look, simple to frame, and all the rain runs off one side.' },
     { id: 'flat', label: 'Flat', note: 'Nearly flat, with a parapet wall around the edge. Modern look; needs a waterproof membrane.' },
   ];
   return (
@@ -30,14 +69,22 @@ export function RoofPanel() {
       <h2>Roof</h2>
       <div className="seg">
         {types.map((t) => (
-          <button key={t.id} className={r.type === t.id ? 'on' : ''} onClick={() => set((x) => { x.type = t.id; })}>{t.label}</button>
+          <button key={t.id} className={r.type === t.id ? 'on' : ''} onClick={() => set((x) => {
+            // Mono-slopes are usually low: start at 3/12 when coming from a steeper roof.
+            if (t.id === 'shed' && x.type !== 'shed' && x.pitch > 4) x.pitch = 3;
+            x.type = t.id;
+          })}>{t.label}</button>
         ))}
       </div>
       <p className="muted small">{types.find((t) => t.id === r.type)?.note}</p>
       {r.type !== 'flat' ? (
         <>
-          <Range label="Pitch" value={r.pitch} min={2} max={12} step={0.5} unit="/12" onChange={(v) => set((x) => { x.pitch = v; })} />
-          <Range label="Overhang" value={r.overhangFt} min={0} max={4} step={0.25} unit=" ft" onChange={(v) => set((x) => { x.overhangFt = v; })} />
+          <Range label="Pitch" value={r.pitch} min={r.type === 'shed' ? 1 : 2} max={r.type === 'shed' ? 8 : 12} step={0.5} unit="/12" onChange={(v) => set((x) => { x.pitch = v; })} />
+          {r.type === 'shed' ? (
+            <MonoSlopeControls />
+          ) : (
+            <Range label="Overhang" value={r.overhangFt} min={0} max={4} step={0.25} unit=" ft" onChange={(v) => set((x) => { x.overhangFt = v; })} />
+          )}
           {r.type === 'gable' && (
             <div className="seg small">
               {(['auto', 'x', 'y'] as const).map((a) => (
@@ -176,6 +223,56 @@ function Swatches({ colors, value, onPick }: { colors: string[]; value: string; 
   );
 }
 
+/**
+ * What the price includes. Simple mode lists it; advanced mode lets the
+ * client switch parts of the job off (e.g. they already have a septic tank).
+ */
+function IncludedList({ estimate: e, settings }: { estimate: Estimate; settings: Settings }) {
+  const mode = useEditMode();
+  const design = useDesign((s) => s.design);
+  const change = useDesign((s) => s.change);
+  const off = new Set(design.specs?.exclude ?? []);
+  const present = SCOPE_ITEMS.filter((it) => off.has(it.id) || e.sections.some((sec) => sec.lines.some((l) => scopeOf(sec.id, l.id) === it.id)));
+  const toggle = (id: ScopeId, on: boolean) =>
+    change((d) => {
+      const ex = new Set(d.specs?.exclude ?? []);
+      if (on) ex.delete(id); else ex.add(id);
+      d.specs = { ...(d.specs ?? { trim: 'pleasant' }), exclude: [...ex] };
+    });
+  const tier = settings.trimTiers[design.specs?.trim ?? 'comfortable']?.label ?? '';
+  const core = ['Steel frame: walls, floors and roof trusses', 'Roof covering and outside wall cladding', 'Porches, galleries, stairs and carports as drawn'];
+  if (mode === 'advanced') {
+    return (
+      <div className="included">
+        <h3>What's in the price ({tier})</h3>
+        <ul>
+          {core.map((c) => <li key={c}><span className="tick">✓</span>{c}</li>)}
+          {present.map((it) => (
+            <li key={it.id}>
+              <label><input type="checkbox" checked={!off.has(it.id)} onChange={(ev) => toggle(it.id, ev.target.checked)} />{it.label}</label>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">Untick anything you already have or will arrange yourself, and it comes out of the estimate.</p>
+      </div>
+    );
+  }
+  const included = present.filter((it) => !off.has(it.id));
+  const left = present.filter((it) => off.has(it.id));
+  return (
+    <div className="included">
+      <h3>All-in price includes ({tier})</h3>
+      <ul>
+        {core.map((c) => <li key={c}><span className="tick">✓</span>{c}</li>)}
+        {included.map((it) => <li key={it.id}><span className="tick">✓</span>{it.included}</li>)}
+      </ul>
+      {left.length > 0 && (
+        <div className="not-in small muted">Not included (turned off in advanced mode): {left.map((it) => it.label).join(', ')}</div>
+      )}
+    </div>
+  );
+}
+
 export function EstimatePanel({ estimate: e, settings }: { estimate: Estimate; settings: Settings }) {
   const fmt = g(settings);
   const [open, setOpen] = useState<string | null>('framing');
@@ -205,6 +302,7 @@ export function EstimatePanel({ estimate: e, settings }: { estimate: Estimate; s
         </div>
         <div className="subject">Subject to contractor: this is an estimate, not a quote.</div>
       </div>
+      <IncludedList estimate={e} settings={settings} />
       {e.concreteBlock && (
         <div className="compare-card">
           <div className="small muted">The same house in concrete block with concrete floors</div>

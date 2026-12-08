@@ -14,7 +14,9 @@ import {
   type Bounds, columnPositions, exposedRects, openingsOnWall, pointAlong, porchSides, roomArea, roomCenter, storyBounds, wallLength,
 } from '../model/geometry';
 import { RAISED_FT, SLAB_FT, stairGeometry, storyElevation } from '../model/levels';
-import type { Design, Opening, Pt, Story, Wall } from '../model/types';
+import { doorSymbol } from '../model/door-symbol';
+import { monoEnds, monoPoint, monoSlope, PLAN_SIDES, roofTypeName, sideOverhangs } from '../model/roof';
+import type { Design, Opening, PlanSide, Pt, Story, Wall } from '../model/types';
 
 // ── Sheet layout (points; 72 pt = 1 in) ──────────────────────────────────
 const W = 17 * 72, H = 11 * 72;
@@ -281,19 +283,22 @@ const floorPlanSheet = (c: Ctx, si: number, number: string, marks: Map<Opening, 
       if (o.kind === 'window') {
         for (const side of [-0.35, 0, 0.35]) { const a = q(s0, side), b = q(s1, side); doc.line(a.x, a.y, b.x, b.y); }
       } else {
-        // Door leaf and swing (into the side the plan normal points to).
-        const hinge = q(s0, 1);
-        const leafLen = (s1 - s0) * k;
-        const ang = Math.atan2(uy, ux);
-        const nAng = Math.atan2(ny, nx);
-        const tipD = { x: hinge.x + Math.cos(nAng) * leafLen, y: hinge.y + Math.sin(nAng) * leafLen };
-        doc.line(hinge.x, hinge.y, tipD.x, tipD.y);
-        dashed(c, true, [1.5, 1.5]);
-        let a0 = ang, a1 = nAng;
-        if (a1 < a0 - Math.PI) a1 += 2 * Math.PI;
-        if (a1 > a0 + Math.PI) a1 -= 2 * Math.PI;
-        arc(c, hinge.x, hinge.y, leafLen, Math.min(a0, a1), Math.max(a0, a1));
-        dashed(c, false);
+        // Door: solid leaf (or leaves) open at 90° with a thin swing arc;
+        // sliding doors show two overlapping panels in the wall.
+        const sym = doorSymbol(w, o, t);
+        doc.setFillColor(0, 0, 0);
+        for (const l of sym.leaves) {
+          poly(c, l.leaf.map(P), 'F');
+          const h = P(l.hinge), tip = P(l.tip), cl = P(l.closed);
+          const a0 = Math.atan2(tip.y - h.y, tip.x - h.x);
+          let da = Math.atan2(cl.y - h.y, cl.x - h.x) - a0;
+          while (da > Math.PI) da -= 2 * Math.PI;
+          while (da < -Math.PI) da += 2 * Math.PI;
+          lw(c, 0.3);
+          arc(c, h.x, h.y, l.radius * k, a0, a0 + da);
+          lw(c, 0.45);
+        }
+        for (const pts of sym.panels) poly(c, pts.map(P), 'F');
       }
       // Mark tag outside the wall.
       const mark = marks.get(o);
@@ -358,6 +363,15 @@ const roofEdges = (b: Bounds, design: Design, topZ: number): Seg3[] => {
       return [[{ x: x!, y: y!, z: z1 }, { x: x2!, y: y2!, z: z1 }]] as Seg3[];
     });
   }
+  if (r.type === 'shed') {
+    const o = sideOverhangs(r);
+    const { high, low, span } = monoSlope(b, r);
+    const { u0, u1, end0, end1 } = monoEnds(b, r);
+    const at = monoPoint(b, r, topZ);
+    const ua = u0 - o[end0], ub = u1 + o[end1], va = -o[high], vb = span + o[low];
+    const c = [at(ua, va), at(ub, va), at(ub, vb), at(ua, vb)];
+    return c.map((p, i) => [p, c[(i + 1) % 4]!] as Seg3);
+  }
   const o = r.overhangFt, s = r.pitch / 12;
   const alongX = r.ridgeAxis === 'auto' ? b.width >= b.depth : r.ridgeAxis === 'x';
   const [u0, u1, v0, v1] = alongX ? [b.minX, b.maxX, b.minY, b.maxY] : [b.minY, b.maxY, b.minX, b.maxX];
@@ -372,6 +386,20 @@ const roofEdges = (b: Bounds, design: Design, topZ: number): Seg3[] => {
   const half = span / 2;
   const ra = P(Math.min(u0 + half, (u0 + u1) / 2), vm, ridge), rb = P(Math.max(u1 - half, (u0 + u1) / 2), vm, ridge);
   return [[E.a, E.b], [E.b, E.c], [E.c, E.d], [E.d, E.a], [ra, rb], [E.a, ra], [E.d, ra], [E.b, rb], [E.c, rb]];
+};
+
+const SIDE_NAME: Record<PlanSide, string> = { front: 'front', back: 'back', left: 'left', right: 'right' };
+
+/** One line describing the roof, for the cover sheet. */
+export const roofSummary = (design: Design): string => {
+  const r = design.roof;
+  if (r.type === 'flat') return 'Flat with parapet';
+  if (r.type !== 'shed') return `${roofTypeName(r)}, ${r.pitch}/12 pitch, ${r.overhangFt} ft overhang`;
+  const o = sideOverhangs(r);
+  const high = r.highSide ?? 'back';
+  const same = PLAN_SIDES.every((sd) => o[sd] === o.front);
+  const oh = same ? `${o.front} ft overhang` : `overhang ${PLAN_SIDES.map((sd) => `${SIDE_NAME[sd]} ${o[sd]} ft`).join(', ')}`;
+  return `Mono-slope, ${r.pitch}/12 pitch, high at the ${SIDE_NAME[high]}, ${oh}`;
 };
 
 const mainRoofBounds = (story: Story): Bounds | null => {
@@ -577,7 +605,7 @@ const drawElevation = (c: Ctx, v: View, box: { x: number; y: number; w: number; 
   const levels: [string, number][] = [['GRADE', 0]];
   m.stories.forEach((_, i) => levels.push([i === 0 ? 'FIN. FLOOR' : `FLOOR ${i + 1}`, storyElevation(design, i)]));
   levels.push(['WALL PLATE', m.topZ]);
-  if (design.roof.type !== 'flat') levels.push(['RIDGE', m.ridgeZ]);
+  if (design.roof.type !== 'flat') levels.push([design.roof.type === 'shed' ? 'ROOF HIGH POINT' : 'RIDGE', m.ridgeZ]);
   const lx = X(m.uMax + 3);
   for (const [label, z] of levels) {
     dashed(c, true, [6, 3]);
@@ -649,7 +677,7 @@ const schedulesSheet = (c: Ctx, number: string) => {
   if (b) {
     const box = { x: x + 330, y: Math.max(y, AREA.y + 60 + rooms.length * 13 + 40), w: AREA.w - 330, h: 0 };
     box.h = AREA.y + AREA.h - box.y - 10;
-    const o = design.roof.type === 'flat' ? 0 : design.roof.overhangFt;
+    const o = Math.max(...Object.values(sideOverhangs(design.roof)));
     const [k, scaleLabel] = pickScale(b.width + 2 * o + 10, b.depth + 2 * o + 10, box.w, box.h - 40);
     const ox = box.x + (box.w - (b.width + 2 * o) * k) / 2 + o * k;
     const oy = box.y + 10 + o * k;
@@ -663,7 +691,20 @@ const schedulesSheet = (c: Ctx, number: string) => {
     c.doc.rect(a.x, a.y, wb.width * k, wb.depth * k);
     dashed(c, false);
     const roofName = roofingItem(settings, design)?.name ?? '';
-    text(c, design.roof.type === 'flat' ? `Flat roof, ${roofName}` : `${design.roof.type === 'hip' ? 'Hip' : 'Gable'} roof ${design.roof.pitch}/12, ${roofName}`, ox, oy + (b.depth + o) * k + 14, 7);
+    if (design.roof.type === 'shed') {
+      // Arrow down the slope, from the high side to the low side.
+      const { high } = monoSlope(b, design.roof);
+      const mid = P({ x: b.minX + b.width / 2, y: b.minY + b.depth / 2 });
+      const d = { back: [0, 1], front: [0, -1], left: [1, 0], right: [-1, 0] }[high] as [number, number];
+      const len = Math.min(b.width, b.depth) * k * 0.3;
+      const tip = { x: mid.x + d[0] * len / 2, y: mid.y + d[1] * len / 2 };
+      lw(c, 0.6);
+      c.doc.line(mid.x - d[0] * len / 2, mid.y - d[1] * len / 2, tip.x, tip.y);
+      c.doc.line(tip.x, tip.y, tip.x - d[0] * 5 + d[1] * 3, tip.y - d[1] * 5 + d[0] * 3);
+      c.doc.line(tip.x, tip.y, tip.x - d[0] * 5 - d[1] * 3, tip.y - d[1] * 5 - d[0] * 3);
+      text(c, 'DOWN', tip.x + d[0] * 4 + 2, tip.y + d[1] * 4 + 8, 6);
+    }
+    text(c, design.roof.type === 'flat' ? `Flat roof, ${roofName}` : `${roofTypeName(design.roof)} roof ${design.roof.pitch}/12, ${roofName}`, ox, oy + (b.depth + o) * k + 14, 7);
     viewTitle(c, 1, 'Roof plan', scaleLabel, box.x, AREA.y + AREA.h - 18);
   }
   titleBlock(c, number, 'Schedules and roof plan', 'As noted');
@@ -689,7 +730,7 @@ const coverSheet = (c: Ctx, image: string | null) => {
     ['Floor area', `${Math.round(e.stats.floorAreaSqft).toLocaleString()} sq ft`],
     ['Storeys', `${stories}${design.foundation === 'raised' ? ', raised on columns' : ', on a concrete slab'}`],
     ['Bedrooms / bathrooms', `${design.stories.flatMap((s) => s.rooms).filter((r) => r.type === 'bedroom').length} / ${design.stories.flatMap((s) => s.rooms).filter((r) => r.type === 'bathroom').length}`],
-    ['Roof', design.roof.type === 'flat' ? 'Flat with parapet' : `${design.roof.type === 'hip' ? 'Hip' : 'Gable'}, ${design.roof.pitch}/12 pitch, ${design.roof.overhangFt} ft overhang`],
+    ['Roof', roofSummary(design)],
     ['Wall framing', e.stats.studRule ?? ''],
     ['Outside walls', sidingItem(settings, design)?.name ?? ''],
     ['Roofing', roofingItem(settings, design)?.name ?? ''],

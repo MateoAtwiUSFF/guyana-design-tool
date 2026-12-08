@@ -30,3 +30,15 @@ Guyana publishes no construction-cost index, and no hardware store posts public 
 Labour day rates (guyanadirectory, 2026): carpenter or mason G$8,000–15,000, labourer G$4,000–7,000, legal minimum G$2,776.
 
 Sanity check, whole house: standard spec G$28,000–32,000 per sq ft (US$134–153). Government turnkey housing is about G$11,500 per sq ft.
+
+## Price tiers (Dec 2026)
+
+Clients choose **Good**, **Better** or **Best** on the start screen. Each tier sets the finishes and scales services, labour and overhead (admin → Finish levels):
+
+| Tier | Target G$/sq ft | Services × | Tank/septic × | Labour × (not framing) | Builder overhead |
+| --- | --- | --- | --- | --- | --- |
+| Good | 12–15k | 1.0 | 1.0 | 0.40 | 0% |
+| Better | 15–20k | 1.4 | 1.5 | 0.55 | 4% |
+| Best | 26–32k | 2.2 | 2.5 | 0.90 | 8% |
+
+Base allowances are now set at the Good level: electrical US$2.50 material + US$1.60 labour per sq ft, plumbing US$1.80 + US$1.20, water tank and pump US$1,500, septic US$3,000. The Best tier lands near the BackHome builder figures. Plain houses start inside each band. Galleries, raised piers and outside stairs add 20–40% per sq ft of floor. Steel framing and truss rates are unchanged; together they set the floor of about G$4,500 per sq ft.

@@ -1,6 +1,7 @@
 // Roof surfaces as triangles, in world coordinates (x = plan x, y = up,
 // z = plan y). Built over the top story's bounding box.
 import type { Bounds } from '../model/geometry';
+import { monoEnds, monoPoint, monoSlope, sideOverhangs } from '../model/roof';
 import type { RoofDesign } from '../model/types';
 
 export type V3 = [number, number, number];
@@ -21,6 +22,7 @@ const quad = (a: V3, b: V3, c: V3, d: V3): V3[][] => [
  * @param topY   height of the wall tops
  */
 export const pitchedRoof = (b: Bounds, roof: RoofDesign, topY: number): RoofMesh => {
+  if (roof.type === 'shed') return monoSlopeRoof(b, roof, topY);
   const o = roof.overhangFt;
   const slope = roof.pitch / 12;
   const alongX = roof.ridgeAxis === 'auto' ? b.width >= b.depth : roof.ridgeAxis === 'x';
@@ -65,6 +67,34 @@ export const pitchedRoof = (b: Bounds, roof: RoofDesign, topY: number): RoofMesh
     ],
     gables: [],
   };
+};
+
+/**
+ * A mono-slope: one plane, high along `roof.highSide`, meeting the low wall at
+ * the wall plate. Each side has its own overhang. The high wall and the two
+ * end triangles are closed with siding.
+ */
+export const monoSlopeRoof = (b: Bounds, roof: RoofDesign, topY: number): RoofMesh => {
+  const o = sideOverhangs(roof);
+  const { high, low, span, rise } = monoSlope(b, roof);
+  const { u0, u1, end0, end1 } = monoEnds(b, roof);
+  const at = monoPoint(b, roof, topY);
+  const V = (u: number, v: number, y?: number): V3 => {
+    const p = at(u, v, y);
+    return [p.x, p.z, p.y];
+  };
+  const ua = u0 - o[end0], ub = u1 + o[end1];
+  const va = -o[high], vb = span + o[low];
+  const roofTris = quad(V(ua, va), V(ub, va), V(ub, vb), V(ua, vb));
+  const top = topY + rise;
+  const gables: V3[][] = [
+    // The high wall above the wall plate.
+    ...quad(V(u0, 0, topY), V(u1, 0, topY), V(u1, 0, top), V(u0, 0, top)),
+    // The triangles at each end.
+    [V(u0, 0, topY), V(u0, span, topY), V(u0, 0, top)],
+    [V(u1, span, topY), V(u1, 0, topY), V(u1, 0, top)],
+  ];
+  return { roof: roofTris, gables };
 };
 
 /**

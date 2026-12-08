@@ -246,7 +246,7 @@ const PROFILES: ProfileSetting[] = [
 ];
 
 export const DEFAULT_SETTINGS: Settings = {
-  version: 2,
+  version: 3,
   currency: { gydPerUsd: 208.5 },
 
   steel: {
@@ -359,10 +359,10 @@ export const DEFAULT_SETTINGS: Settings = {
   // Starting values from Guyana research (Nov 2026, see docs/cost-research.md).
   // Many are US prices adjusted for import: confirm with local quotes.
   foundation: {
-    slabMaterialUsdPerSqft: 6,
-    slabLaborUsdPerSqft: 3.5,
-    footingMaterialUsdPerLft: 15,
-    footingLaborUsdPerLft: 8,
+    slabMaterialUsdPerSqft: 4,
+    slabLaborUsdPerSqft: 2,
+    footingMaterialUsdPerLft: 10,
+    footingLaborUsdPerLft: 5,
     raisedPiersMaterialUsdPerSqft: 3,
     raisedPiersLaborUsdPerSqft: 2,
   },
@@ -396,12 +396,14 @@ export const DEFAULT_SETTINGS: Settings = {
   },
 
   allowances: {
-    electricalMaterialUsdPerSqft: 7,
-    electricalLaborUsdPerSqft: 5,
-    plumbingMaterialUsdPerSqft: 4.5,
-    plumbingLaborUsdPerSqft: 3.5,
-    waterStorageUsd: 9200,
-    septicUsd: 8600,
+    // The Good level; each price tier multiplies these (servicesFactor,
+    // utilitiesFactor). Best lands near the BackHome builder figures.
+    electricalMaterialUsdPerSqft: 2.5,
+    electricalLaborUsdPerSqft: 1.6,
+    plumbingMaterialUsdPerSqft: 1.8,
+    plumbingLaborUsdPerSqft: 1.2,
+    waterStorageUsd: 1500,
+    septicUsd: 3000,
   },
 
   education: {

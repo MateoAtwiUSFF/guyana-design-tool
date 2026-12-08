@@ -16,9 +16,11 @@ import {
   shedHighSide,
   openingsOnWall,
   spanOf,
+  storyBounds,
   wallLength,
 } from '../model/geometry';
-import type { Design, Story } from '../model/types';
+import { monoSlope, roofTypeName, sideOverhangs } from '../model/roof';
+import type { Design, PlanSide, Story } from '../model/types';
 import { type Money, ZERO, sum, usd } from './money';
 import { buyFor } from './catalog';
 import type { Settings } from './settings';
@@ -90,6 +92,45 @@ export interface Estimate {
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
+/**
+ * Parts of the job a client can leave out (advanced mode), e.g. when they
+ * already have a septic system or will hire their own electrician.
+ */
+export type ScopeId =
+  | 'foundation' | 'windows-doors' | 'floors' | 'inside-walls' | 'ceilings' | 'insulation' | 'inside-doors'
+  | 'kitchen' | 'bathrooms' | 'electrical' | 'plumbing' | 'water' | 'septic' | 'overhead';
+
+export const SCOPE_ITEMS: { id: ScopeId; label: string; included: string }[] = [
+  { id: 'foundation', label: 'Foundation and slab', included: 'Concrete slab or piers and footings' },
+  { id: 'windows-doors', label: 'Windows and outside doors', included: 'Windows and outside doors, installed' },
+  { id: 'floors', label: 'Floor finishes', included: 'Floor tile or plank in every room' },
+  { id: 'inside-walls', label: 'Inside wall finishes', included: 'Inside wall boards, tile in wet areas, paint' },
+  { id: 'ceilings', label: 'Ceilings', included: 'Ceilings throughout' },
+  { id: 'insulation', label: 'Insulation', included: 'Insulation in outside walls and the ceiling' },
+  { id: 'inside-doors', label: 'Inside doors', included: 'Inside doors with hardware' },
+  { id: 'kitchen', label: 'Kitchen', included: 'Kitchen cupboards, countertop and sink' },
+  { id: 'bathrooms', label: 'Bathroom fixtures', included: 'Toilet, basin and shower in each bathroom' },
+  { id: 'electrical', label: 'Electrical', included: 'Wiring, panel, outlets and lights' },
+  { id: 'plumbing', label: 'Plumbing', included: 'Water supply and drain piping' },
+  { id: 'water', label: 'Water tank and pump', included: 'Water tank and pump' },
+  { id: 'septic', label: 'Septic tank and soakaway', included: 'Septic tank and soakaway' },
+  { id: 'overhead', label: 'Builder overhead and profit', included: 'Builder supervision and profit' },
+];
+
+/** Which leave-out-able part of the job a line belongs to (none = always included). */
+export const scopeOf = (sectionId: SectionId, lineId: string): ScopeId | null => {
+  if (sectionId === 'foundation') return 'foundation';
+  if (sectionId !== 'other') return null;
+  if (lineId === 'windows' || lineId === 'ext-doors') return 'windows-doors';
+  const prefix: [string, ScopeId][] = [
+    ['floor-', 'floors'], ['walls-', 'inside-walls'], ['ceiling-', 'ceilings'], ['insulation-', 'insulation'],
+    ['int-doors-', 'inside-doors'], ['kitchen-', 'kitchen'], ['bath-', 'bathrooms'],
+  ];
+  for (const [p, id] of prefix) if (lineId.startsWith(p)) return id;
+  if (['electrical', 'plumbing', 'water', 'septic', 'overhead'].includes(lineId)) return lineId as ScopeId;
+  return null;
+};
+
 const section = (id: SectionId, title: string, lines: EstimateLine[]): EstimateSection => {
   const materialUsd = sum(lines.map((l) => l.materialUsd));
   const laborUsd = sum(lines.map((l) => l.laborUsd));
@@ -131,9 +172,24 @@ const roofingLine = (settings: Settings, design: Design, id: string, label: stri
   };
 };
 
-/** Plan area of a roof including its overhang on every side. */
-const roofPlanArea = (story: Story, overhangFt: number) =>
-  footprintArea(story) + exteriorPerimeter(story) * overhangFt + 4 * overhangFt * overhangFt;
+/**
+ * Plan area of a roof including its overhang on every side. With the same
+ * overhang all round this is area + perimeter × o + 4o²; each side's
+ * overhang is weighted by that side's share of the outline.
+ */
+const roofPlanArea = (story: Story, o: Record<PlanSide, number>) => {
+  const b = storyBounds(story);
+  if (!b) return 0;
+  const k = exteriorPerimeter(story) / (2 * (b.width + b.depth) || 1);
+  const fb = o.front + o.back, lr = o.left + o.right;
+  return footprintArea(story) + k * (b.width * fb + b.depth * lr) + fb * lr;
+};
+
+/** Length of a mono-slope's high wall over the top floor, feet. */
+const monoSlopeLength = (d: Design, story: Story) => {
+  const b = storyBounds(story);
+  return b ? monoSlope(b, d.roof).length : 0;
+};
 
 export const estimate = (settings: Settings, design: Design): Estimate => {
   const stories = design.stories.filter((s) => s.walls.length > 0);
@@ -217,7 +273,7 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     const lft = roofWalls.reduce((s, p) => s + p.pieces * p.lengthFt, 0) * waste;
     framingLines.push({
       id: 'roof-walls',
-      label: d.roof.type === 'gable' ? 'Gable end framing' : 'Parapet framing',
+      label: d.roof.type === 'gable' ? 'Gable end framing' : d.roof.type === 'shed' ? 'High wall and end framing' : 'Parapet framing',
       qty: r1(lft),
       unit: 'lft steel',
       materialUsd: material,
@@ -251,9 +307,8 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
   {
     const span = roofSpan(d, top);
     const pitched = d.roof.type !== 'flat';
-    const overhang = pitched ? d.roof.overhangFt : 0;
     const area = settings.floorsAndRoofs.roofAreaIncludesOverhang
-      ? roofPlanArea(top, overhang)
+      ? roofPlanArea(top, sideOverhangs(d.roof))
       : footprintArea(top);
     const sys = pitched
       ? { kind: 'trusses' as const, rate: trussRate(settings, span), laborPct: settings.floorsAndRoofs.trussInstallLaborPct }
@@ -261,7 +316,7 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     const material = usd(sys.rate).mul(area);
     framingLines.push({
       id: 'roof',
-      label: `Roof framing (${d.roof.type})`,
+      label: `Roof framing (${roofTypeName(d.roof).toLowerCase()})`,
       qty: r1(area),
       unit: 'sq ft plan',
       materialUsd: material,
@@ -402,13 +457,17 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     }
   }
   const topSpan = roofSpan(d, top);
-  const gableArea = d.roof.type === 'gable' ? topSpan * roofRise(d, topSpan) : 0; // two triangles
+  const topRise = roofRise(d, topSpan);
+  const gableArea =
+    d.roof.type === 'gable' ? topSpan * topRise // two triangles
+      : d.roof.type === 'shed' ? topSpan * topRise + monoSlopeLength(d, top) * topRise // two triangles and the high wall
+        : 0;
   const parapetArea = d.roof.type === 'flat' ? exteriorPerimeter(top) * d.roof.parapetFt : 0;
 
   {
     const pitched = d.roof.type !== 'flat';
     const slope = pitched ? Math.sqrt(1 + (d.roof.pitch / 12) ** 2) : 1;
-    const area = (pitched ? roofPlanArea(top, d.roof.overhangFt) : footprintArea(top)) * slope;
+    const area = (pitched ? roofPlanArea(top, sideOverhangs(d.roof)) : footprintArea(top)) * slope;
     const rl = roofingLine(settings, d, 'roofing', 'Roofing', area, pitched ? `Roof surface including overhang; a ${d.roof.pitch}/12 pitch adds ${Math.round((slope - 1) * 100)}% over the plan area.` : 'Flat roof surface.');
     if (rl) otherLines.push(rl);
   }
@@ -429,12 +488,14 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
   otherLines.push(...lowerFinishLines);
 
   const al = settings.allowances;
-  const sf = settings.trimTiers[trimOf(d)]?.servicesFactor ?? 1;
+  const tier = settings.trimTiers[trimOf(d)];
+  const sf = tier?.servicesFactor ?? 1;
+  const uf = tier?.utilitiesFactor ?? 1;
   const tierName = settings.trimTiers[trimOf(d)]?.label ?? '';
   otherLines.push({ id: 'electrical', label: 'Electrical', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, al.electricalMaterialUsdPerSqft * sf, al.electricalLaborUsdPerSqft * sf), explain: `Allowance by floor area: panel, wiring, outlets and lights (${tierName} level).` });
   otherLines.push({ id: 'plumbing', label: 'Plumbing', qty: r1(floorAreaSqft), unit: 'sq ft', ...perUnit(floorAreaSqft, al.plumbingMaterialUsdPerSqft * sf, al.plumbingLaborUsdPerSqft * sf), explain: `Allowance by floor area: supply and drain piping (${tierName} level).` });
-  if (al.waterStorageUsd > 0) otherLines.push({ id: 'water', label: 'Water tank and pump', qty: 1, unit: 'each', materialUsd: usd(al.waterStorageUsd), laborUsd: ZERO, explain: 'Allowance per house.' });
-  if (al.septicUsd > 0) otherLines.push({ id: 'septic', label: 'Septic tank and soakaway', qty: 1, unit: 'each', materialUsd: usd(al.septicUsd), laborUsd: ZERO, explain: 'Allowance per house.' });
+  if (al.waterStorageUsd > 0) otherLines.push({ id: 'water', label: 'Water tank and pump', qty: 1, unit: 'each', materialUsd: usd(al.waterStorageUsd * uf), laborUsd: ZERO, explain: `Allowance per house, installed (${tierName} level).` });
+  if (al.septicUsd > 0) otherLines.push({ id: 'septic', label: 'Septic tank and soakaway', qty: 1, unit: 'each', materialUsd: usd(al.septicUsd * uf), laborUsd: ZERO, explain: `Allowance per house, installed (${tierName} level).` });
 
   // ── GALLERIES, PORCHES, STAIRS, CARPORTS, COLUMNS ──────────────────────
   const pc = settings.porches;
@@ -515,10 +576,32 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
     if (crl) otherLines.push(crl);
   }
 
+  // Labour on everything but the steel framing follows the price tier
+  // (local crews vs. a full contractor). Framing keeps its own labour rule.
+  const lf = settings.trimTiers[trimOf(d)]?.laborFactor ?? 1;
+  const scaleLabour = (l: EstimateLine): EstimateLine => (lf === 1 ? l : { ...l, laborUsd: l.laborUsd.mul(lf) });
+  // Items the client turned off (advanced mode) leave the estimate.
+  const off = new Set(d.specs?.exclude ?? []);
+  const kept = (sectionId: SectionId) => (l: EstimateLine) => {
+    const scope = scopeOf(sectionId, l.id);
+    return !scope || !off.has(scope);
+  };
+  const foundationKept = off.has('foundation') ? [] : foundationLines.filter(kept('foundation')).map(scaleLabour);
+  const otherKept = otherLines.filter(kept('other')).map(scaleLabour);
+  const overheadPct = settings.trimTiers[trimOf(d)]?.overheadPct ?? 0;
+  if (overheadPct > 0 && !off.has('overhead')) {
+    const base = sum([...framingLines, ...foundationKept, ...otherKept].map((l) => l.materialUsd.plus(l.laborUsd)));
+    otherKept.push({
+      id: 'overhead', label: 'Builder overhead and profit', qty: Math.round(overheadPct * 1000) / 10, unit: '%',
+      materialUsd: ZERO, laborUsd: base.mul(overheadPct),
+      explain: `A contractor's site supervision, insurance, permits handling and profit (${tierName} level).`,
+    });
+  }
+
   const sections = [
     section('framing', 'Framing', framingLines),
-    section('foundation', 'Foundation', foundationLines),
-    section('other', 'Finishes and other', otherLines),
+    section('foundation', 'Foundation', foundationKept),
+    section('other', 'Finishes and other', otherKept),
   ];
 
   const parts: PricedPart[] = aggregateParts(settings, pieces).map((p) => {

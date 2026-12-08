@@ -6,7 +6,9 @@ import { newDesign } from '../model/factory';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../cloud/auth-store';
 import { cloudEnabled } from '../cloud/client';
-import { useDesign } from '../state/design-store';
+import { TRIM_TIERS, type TrimTier } from '../estimator/catalog';
+import { preferredTier, setPreferredTier, useDesign } from '../state/design-store';
+import { tierRange } from '../templates/tier-pricing';
 import { useSettings } from '../state/settings-store';
 import { CATEGORIES, TEMPLATES, type TemplateInfo } from '../templates/catalog';
 
@@ -17,30 +19,35 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
   const { load, setPicker, setTool, setView } = useDesign.getState();
   const hasWork = useDesign((s) => s.design.stories.some((st) => st.walls.length > 0));
   const [filter, setFilter] = useState<Filter>('All');
+  const [tier, setTierState] = useState<TrimTier>(() => preferredTier() ?? useDesign.getState().design.specs?.trim ?? 'pleasant');
+  const setTier = (t: TrimTier) => { setTierState(t); setPreferredTier(t); };
+  const withTier = <D extends { specs?: { trim: TrimTier } }>(d: D): D => ({ ...d, specs: { ...d.specs, trim: tier } });
   const user = useAuth((s) => s.user);
 
   // Price every design once with the current settings.
   const prices = useMemo(() => {
     const out: Record<string, string> = {};
     for (const t of TEMPLATES) {
-      const e = estimate(settings, t.build());
+      const e = estimate(settings, withTier(t.build()));
       out[t.id] = e.status === 'ok' ? formatGyd(e.totalUsd, settings.currency.gydPerUsd) : '—';
     }
     return out;
-  }, [settings]);
+  }, [settings, tier]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const confirmReplace = () => firstVisit || !hasWork || confirm('Replace your current design? (Share or download it first if you want to keep it.)');
 
   const pick = (t: TemplateInfo) => {
     if (!confirmReplace()) return;
-    load(t.build());
+    setPreferredTier(tier);
+    load(withTier(t.build()));
     setTool({ kind: 'select' });
     setView('2d');
     setPicker(false);
   };
   const scratch = () => {
     if (!confirmReplace()) return;
-    load(newDesign(settings));
+    setPreferredTier(tier);
+    load(withTier(newDesign(settings)));
     setView('2d');
     setTool({ kind: 'rect' });
     setPicker(false);
@@ -56,6 +63,21 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
           </div>
           {!firstVisit && <button className="picker-close" onClick={() => setPicker(false)} aria-label="Close">×</button>}
         </header>
+
+        <section className="tier-pick" aria-label="Choose your budget level">
+          <h2>1. Choose your level</h2>
+          <div className="tiers">
+            {TRIM_TIERS.map((t) => (
+              <button key={t} className={`tier ${tier === t ? 'on' : ''}`} onClick={() => setTier(t)} aria-pressed={tier === t}>
+                <b>{settings.trimTiers[t].label}</b>
+                <span className="tier-price">{tierRange(settings, t)}</span>
+                <span className="muted small">{settings.trimTiers[t].description}</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted small">All-in prices: foundation, steel frame, roof, finishes, kitchen, bathrooms, electrical, plumbing, water and septic. You can change the level any time under <b>Finish</b>.</p>
+          <h2>2. Pick a house or start from scratch</h2>
+        </section>
 
         <div className="picker-bar">
           <button className="scratch" onClick={scratch}>

@@ -1,4 +1,5 @@
 import type { CatalogItem, SpecSlot, TrimTier } from '../estimator/catalog';
+import type { ScopeId } from '../estimator/estimate';
 
 // The building a user draws. Every length is in FEET, measured on the plan
 // (x to the east, y to the north). Story 0 is the ground floor.
@@ -164,14 +165,22 @@ export interface Carport {
   h: number;
 }
 
-export type RoofType = 'gable' | 'hip' | 'flat';
+/** shed = a mono-slope roof: one plane, high along one side. */
+export type RoofType = 'gable' | 'hip' | 'flat' | 'shed';
+
+/** A side of the house on the plan: front is the bottom (largest y). */
+export type PlanSide = 'front' | 'back' | 'left' | 'right';
 
 export interface RoofDesign {
   type: RoofType;
   /** Rise in inches per 12 inches of run (gable and hip). */
   pitch: number;
-  /** Eave/rake overhang, feet (gable and hip). */
+  /** Eave/rake overhang, feet (gable and hip; the default for each side of a mono-slope). */
   overhangFt: number;
+  /** Mono-slope: the high side. Default: back. */
+  highSide?: PlanSide;
+  /** Mono-slope: overhang on each side, feet (missing sides use overhangFt). */
+  overhangs?: Partial<Record<PlanSide, number>>;
   /** Parapet height above the roof deck, feet (flat). */
   parapetFt: number;
   /** Which plan axis the ridge runs along (gable). 'auto' = the longer side. */
@@ -212,4 +221,4 @@ export interface Design {
   updatedAt: string;
 }
 
-export type DesignSpecs = { trim: TrimTier } & Partial<Record<SpecSlot, string>>;
+export type DesignSpecs = { trim: TrimTier; /** Parts of the job left out (advanced mode). */ exclude?: ScopeId[] } & Partial<Record<SpecSlot, string>>;

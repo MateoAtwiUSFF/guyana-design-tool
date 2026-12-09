@@ -430,3 +430,4 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .included .not-in { margin-top: 8px; }
 
 .row-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.menu > .menu-sep { border: 0; border-top: 1px solid var(--line, #e3e0da); margin: 4px 6px; padding: 0; border-radius: 0; }

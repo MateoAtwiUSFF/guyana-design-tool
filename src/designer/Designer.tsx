@@ -8,7 +8,8 @@ import { formatGyd } from '../estimator/money';
 import { useDesign, useEditMode } from '../state/design-store';
 import { useSettings } from '../state/settings-store';
 import { Inspector } from './Inspector';
-import { AccountMenu, AccountMenuItems, SaveButton } from '../cloud/AccountControls';
+import { SaveButton } from '../cloud/AccountControls';
+import { useAuth } from '../cloud/auth-store';
 import { EstimatePanel, FinishesPanel, LearnPanel, RoofPanel, SharePanel } from './panels';
 import { PlanEditor } from './PlanEditor';
 import { BomModal, SpecsPanel } from './SpecsPanel';
@@ -38,6 +39,8 @@ export function Designer() {
   const canRedo = useDesign((s) => s.future.length > 0);
   const [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth >= 900 ? 'cost' : null));
   const [menu, setMenu] = useState(false);
+  const user = useAuth((s) => s.user);
+  const isAdmin = useAuth((s) => s.isAdmin);
   const picker = useDesign((s) => s.picker);
   const [firstVisit] = useState(() => useDesign.getState().picker);
   const mode = useEditMode();
@@ -95,17 +98,26 @@ export function Designer() {
             </div>
           )}
           <button onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu}>☰</button>
-          {isDesktop && <AccountMenu />}
         </div>
         {menu && (
           <div className="menu card" onClick={() => setMenu(false)}>
             <button onClick={() => useDesign.getState().setPicker(true)}>New design…</button>
+            {cloudEnabled && user && <button onClick={() => useAuth.getState().setMyDesigns(true)}>My designs…</button>}
             <button onClick={() => setPanel('share')}>Share</button>
-            {isDesktop ? cloudEnabled && <Link to="/gallery">Community gallery</Link> : <AccountMenuItems />}
             <button disabled={est.status !== 'ok'} onClick={() => exportDrawingSet(design, settings, est)}>Export drawing set (PDF)…</button>
             {mode === 'advanced' && <button onClick={() => setBomOpen(true)}>Materials list…</button>}
+            {cloudEnabled && <Link to="/gallery">Community gallery</Link>}
+            {cloudEnabled && isAdmin && <Link to="/admin">Admin</Link>}
             {!isDesktop && <span className="menu-note">Advanced mode (every material, the materials list) is on the computer version.</span>}
-            <a href={settings.education.websiteUrl} target="_blank" rel="noreferrer">guyanaframe.com</a>
+            {cloudEnabled && <hr className="menu-sep" />}
+            {cloudEnabled && (user ? (
+              <>
+                <span className="menu-note">Signed in as <b>{user.email}</b></span>
+                <button onClick={() => useAuth.getState().signOut()}>Sign out</button>
+              </>
+            ) : (
+              <button onClick={() => useAuth.getState().openSignIn()}>Sign in</button>
+            ))}
           </div>
         )}
       </header>

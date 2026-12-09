@@ -1,6 +1,7 @@
 // Sign in with an emailed link or Google. No passwords.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from './auth-store';
+import { googleEnabled } from './client';
 
 export function SignInDialog() {
   const open = useAuth((s) => s.dialog);
@@ -10,6 +11,8 @@ export function SignInDialog() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [google, setGoogle] = useState(false);
+  useEffect(() => { if (open) void googleEnabled().then(setGoogle); }, [open]);
   if (!open) return null;
 
   const close = () => { closeSignIn(); setSent(false); setError(''); };
@@ -20,7 +23,7 @@ export function SignInDialog() {
     setBusy(false);
     if (err) setError(err); else setSent(true);
   };
-  const google = async () => {
+  const withGoogle = async () => {
     setError('');
     const err = await signInWithGoogle();
     if (err) setError(err);
@@ -40,10 +43,14 @@ export function SignInDialog() {
           </div>
         ) : (
           <>
-            <button className="btn google" onClick={google}>
-              <span className="g">G</span> Continue with Google
-            </button>
-            <div className="auth-or"><span>or</span></div>
+            {google && (
+              <>
+                <button className="btn google" onClick={withGoogle}>
+                  <span className="g">G</span> Continue with Google
+                </button>
+                <div className="auth-or"><span>or</span></div>
+              </>
+            )}
             <form onSubmit={sendLink} className="auth-form">
               <label className="small" htmlFor="auth-email">Email</label>
               <input id="auth-email" type="email" required autoComplete="email" inputMode="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />

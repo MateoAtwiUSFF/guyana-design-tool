@@ -717,7 +717,7 @@ const coverSheet = (c: Ctx, image: string | null) => {
   text(c, 'Preliminary design drawings · light-gauge steel frame', AREA.x, AREA.y + 42, 11);
   if (image) {
     try {
-      const iw = AREA.w * 0.58, ih = iw * 0.62;
+      const iw = AREA.w * 0.58, ih = iw / COVER_ASPECT;
       doc.addImage(image, 'JPEG', AREA.x, AREA.y + 60, iw, ih);
       lw(c, 0.5);
       doc.rect(AREA.x, AREA.y + 60, iw, ih);
@@ -791,11 +791,28 @@ export const buildDrawingSet = (design: Design, settings: Settings, estimate: Es
   return doc;
 };
 
-/** Grab the 3D view, if it is on screen, for the cover sheet. */
+/** Cover picture shape (width / height), matching the frame on the cover sheet. */
+export const COVER_ASPECT = 1 / 0.62;
+
+/**
+ * Grab the 3D view, if it is on screen, for the cover sheet. The middle of
+ * the view is cropped to the cover frame's shape, so a tall phone view or a
+ * wide desktop one is never stretched.
+ */
 export const snapshot3d = (): string | null => {
   const canvas = document.querySelector<HTMLCanvasElement>('.view3d canvas');
+  if (!canvas || !canvas.width || !canvas.height) return null;
   try {
-    return canvas ? canvas.toDataURL('image/jpeg', 0.85) : null;
+    let w = canvas.width, h = canvas.height;
+    if (w / h > COVER_ASPECT) w = Math.round(h * COVER_ASPECT);
+    else h = Math.round(w / COVER_ASPECT);
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const g = out.getContext('2d');
+    if (!g) return null;
+    g.drawImage(canvas, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h, 0, 0, w, h);
+    return out.toDataURL('image/jpeg', 0.85);
   } catch {
     return null;
   }

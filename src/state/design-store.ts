@@ -76,19 +76,25 @@ const loadSaved = (): Design | null => {
   }
   return null;
 };
-const saved = loadSaved();
-
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-const autosave = (d: Design) => {
+let pending: Design | null = null;
+const writeNow = () => {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(d));
-    } catch {
-      /* ignore */
-    }
-  }, 300);
+  if (!pending) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(pending));
+  } catch {
+    /* ignore */
+  }
+  pending = null;
 };
+const autosave = (d: Design) => {
+  pending = d;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(writeNow, 300);
+};
+// A refresh or closed tab right after an edit still keeps that edit.
+if (typeof window !== 'undefined') window.addEventListener('pagehide', writeNow);
 
 const MAX_HISTORY = 100;
 
@@ -127,6 +133,11 @@ const withWallRules = (prev: Design, next: Design, simple: boolean): Design => {
 
 /** Older designs (and drawn room boxes) become rooms generated from the walls. */
 export const normalizeRooms = (d: Design): Design => ({ ...d, stories: d.stories.map(roomsFromWalls) });
+
+// Read the autosaved design only now: loadSaved needs normalizeRooms, which
+// is defined just above (reading it earlier failed, so every refresh started
+// over on the template picker).
+const saved = loadSaved();
 
 export const useDesign = create<DesignState>((set, get) => ({
   design: saved ?? newDesign(),

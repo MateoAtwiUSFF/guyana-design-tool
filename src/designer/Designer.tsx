@@ -85,6 +85,9 @@ export function Designer() {
         <input className="design-name" value={design.name} onChange={(e) => change((d) => { d.name = e.target.value; })} aria-label="Design name" />
         <div className="top-actions">
           <SaveButton />
+          <button className="share-btn" onClick={() => setPanel('share')} title="Share this design: a link to see it in 3D, Facebook, WhatsApp" aria-label="Share">
+            <span aria-hidden="true">↗</span><span className="share-label"> Share</span>
+          </button>
           <button onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo">↶</button>
           <button onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo">↷</button>
           <div className="seg view-toggle">

@@ -356,7 +356,7 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
   width: auto; font-size: 0.9rem; font-weight: 600; padding: 0 12px; height: 34px; border-radius: 8px;
   background: rgba(255, 255, 255, 0.14); border: 0; color: #fff;
 }
-.top-actions > .save-btn { background: var(--accent); }
+.top-actions > .save-btn { background: rgba(255, 255, 255, 0.14); }
 @media (max-width: 899px) { .top-actions > .save-btn { padding: 0 9px; font-size: 0.85rem; } }
 .top-actions > .save-btn.saved { background: rgba(255, 255, 255, 0.14); }
 .top-actions > .account-btn.avatar { width: 34px; padding: 0; border-radius: 50%; background: #fff; color: var(--brand); }
@@ -431,3 +431,14 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 
 .row-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .menu > .menu-sep { border: 0; border-top: 1px solid var(--line, #e3e0da); margin: 4px 6px; padding: 0; border-radius: 0; }
+
+/* Share: the main call to action in the top bar. */
+.top-actions > .share-btn {
+  width: auto; height: 34px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: var(--accent); color: #fff; font-size: 0.9rem; font-weight: 700;
+}
+.top-actions > .share-btn:hover { filter: brightness(1.06); }
+@media (max-width: 899px) {
+  .top-actions > .share-btn { padding: 0; width: 34px; font-size: 1rem; }
+  .top-actions > .share-btn .share-label { display: none; }
+}

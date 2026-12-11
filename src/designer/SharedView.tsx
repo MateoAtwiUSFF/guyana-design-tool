@@ -1,12 +1,12 @@
 // A shared design, opened from a link: 3D view, estimate, and "Edit a copy".
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { estimate } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
 import type { Design } from '../model/types';
 import { useDesign } from '../state/design-store';
 import { useSettings } from '../state/settings-store';
-import { decodeDesign } from '../state/share';
+import { decodeDesign, loadShortLink } from '../state/share';
 
 const View3D = lazy(() => import('../three/View3D').then((m) => ({ default: m.View3D })));
 
@@ -15,11 +15,16 @@ export function SharedView() {
   const [error, setError] = useState(false);
   const settings = useSettings((s) => s.settings);
   const nav = useNavigate();
+  const { id } = useParams();
   useEffect(() => {
+    if (id) {
+      loadShortLink(id).then(setDesign).catch(() => setError(true));
+      return;
+    }
     const m = location.hash.match(/d=([^&]+)/);
     if (!m) return setError(true);
     decodeDesign(m[1]!).then(setDesign).catch(() => setError(true));
-  }, []);
+  }, [id]);
   const est = useMemo(() => (design ? estimate(settings, design) : null), [design, settings]);
   if (error) return <div className="shared-msg">This link is broken or incomplete. <a href="/">Design your own house</a></div>;
   if (!design || !est) return <div className="shared-msg">Loading…</div>;

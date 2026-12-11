@@ -16,6 +16,7 @@ createRoot(document.getElementById('root')!).render(
       <Routes>
         <Route path="/" element={<Designer />} />
         <Route path="/view" element={<SharedView />} />
+        <Route path="/s/:id" element={<SharedView />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/gallery" element={<GalleryPage />} />
         <Route path="/gallery/:id" element={<GalleryDesignPage />} />

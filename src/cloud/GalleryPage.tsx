@@ -87,6 +87,7 @@ export function GalleryPage() {
             <div className="picker-grid">{items?.map((it) => <Card key={it.id} item={it} />)}</div>
           </section>
         )}
+        <p className="legal-links small"><Link to="/privacy">Privacy policy</Link> · <Link to="/terms">Terms of use</Link></p>
       </main>
     </div>
   );

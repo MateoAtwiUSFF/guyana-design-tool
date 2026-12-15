@@ -7,6 +7,8 @@ import { formatGyd, formatUsd, usd } from '../estimator/money';
 import { steelPricePerLft } from '../estimator/steel';
 import { sampleDesign } from '../model/factory';
 import { GalleryReview } from '../cloud/GalleryReview';
+import { useAuth } from '../cloud/auth-store';
+import { cloudEnabled } from '../cloud/client';
 import { tierSpread } from '../templates/tier-pricing';
 import { parseSettings, useSettings } from '../state/settings-store';
 
@@ -55,7 +57,76 @@ function Check({ label, value, onChange, help }: { label: string; value: boolean
   );
 }
 
+/** Only admins get the admin page; everyone else is asked to sign in or sent back. */
 export function AdminPage() {
+  const ready = useAuth((s) => s.ready);
+  const user = useAuth((s) => s.user);
+  const isAdmin = useAuth((s) => s.isAdmin);
+  const adminChecked = useAuth((s) => s.adminChecked);
+  if (!cloudEnabled) return <AdminGate title="Admin is not available" text="The database is not connected, so there is no way to check who is an admin." />;
+  if (!ready || (user && !adminChecked)) return <AdminGate title="Checking your access…" />;
+  if (!user) {
+    return (
+      <AdminGate title="Admins only" text="Sign in with an admin account to change prices and review the gallery.">
+        <button className="btn primary" onClick={() => useAuth.getState().openSignIn('to open the admin page')}>Sign in</button>
+      </AdminGate>
+    );
+  }
+  if (!isAdmin) return <AdminGate title="Admins only" text={`${user.email} is not an admin account.`} />;
+  return <AdminEditor />;
+}
+
+function AdminGate({ title, text, children }: { title: string; text?: string; children?: React.ReactNode }) {
+  return (
+    <div className="shared-msg admin-gate">
+      <h2>{title}</h2>
+      {text && <p className="muted">{text}</p>}
+      <div className="row">{children}<a className="btn" href="/">Back to the designer</a></div>
+    </div>
+  );
+}
+
+function PublishBar() {
+  const draft = useSettings((s) => s.draft);
+  const status = useSettings((s) => s.status);
+  const publishedAt = useSettings((s) => s.publishedAt);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const publish = async () => {
+    setBusy(true); setMsg('');
+    const err = await useSettings.getState().publish();
+    setBusy(false);
+    setMsg(err ? `Could not publish: ${err}` : 'Published. Every visitor now gets these prices.');
+  };
+  const when = publishedAt ? new Date(publishedAt).toLocaleString() : null;
+  return (
+    <div className={`publish-bar ${draft ? 'is-draft' : ''}`}>
+      <div>
+        {draft ? (
+          <b>Unpublished changes.</b>
+        ) : (
+          <b>{status === 'published' ? 'Live prices.' : status === 'loading' ? 'Loading the live prices…' : status === 'offline' ? 'Could not reach the database.' : 'Using the built-in prices.'}</b>
+        )}{' '}
+        <span className="small">
+          {draft
+            ? 'Only you see them (in this browser) until you publish.'
+            : status === 'published' && when
+              ? `Last published ${when}. Visitors see exactly these.`
+              : status === 'defaults'
+                ? 'Nothing has been published yet; visitors get the prices built into the app. Publish to make them editable for everyone.'
+                : ''}
+        </span>
+        {msg && <div className="small">{msg}</div>}
+      </div>
+      <div className="row">
+        {draft && <button className="btn" onClick={() => confirm('Throw away your unpublished changes?') && useSettings.getState().discard()}>Discard changes</button>}
+        <button className="btn primary" disabled={busy || (!draft && status === 'published')} onClick={publish}>{busy ? 'Publishing…' : 'Publish to the site'}</button>
+      </div>
+    </div>
+  );
+}
+
+function AdminEditor() {
   const settings = useSettings((s) => s.settings);
   const { update, reset, setSettings } = useSettings.getState();
   const rate = settings.currency.gydPerUsd;
@@ -91,12 +162,10 @@ export function AdminPage() {
           <button className="btn" onClick={exportJson}>Export JSON</button>
           <button className="btn" onClick={() => fileRef.current?.click()}>Import JSON</button>
           <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
-          <button className="btn danger" onClick={() => confirm('Reset every setting to the defaults?') && reset()}>Reset defaults</button>
+          <button className="btn danger" onClick={() => confirm('Put every setting back to the built-in defaults? (Nothing changes for visitors until you publish.)') && reset()}>Reset to defaults</button>
         </div>
       </header>
-      <p className="notice small">
-        Settings save automatically in this browser. Until accounts and the database are switched on, the public app uses each visitor's own copy (the defaults); use Export/Import to move settings between browsers.
-      </p>
+      <PublishBar />
 
       <div className="admin-grid">
         <div className="admin-main">

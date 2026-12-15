@@ -121,6 +121,7 @@ export function Designer() {
             ) : (
               <button onClick={() => useAuth.getState().openSignIn()}>Sign in</button>
             ))}
+            <span className="menu-legal"><Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link></span>
           </div>
         )}
       </header>

@@ -59,6 +59,7 @@ export function SignInDialog() {
           </>
         )}
         {error && <p className="auth-error small">{error}</p>}
+        <p className="muted small auth-legal">By signing in you agree to our <a href="/terms" target="_blank">terms of use</a> and <a href="/privacy" target="_blank">privacy policy</a>.</p>
       </div>
     </div>
   );

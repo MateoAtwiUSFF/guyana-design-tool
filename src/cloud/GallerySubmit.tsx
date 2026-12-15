@@ -57,7 +57,7 @@ export function GallerySubmit({ settings }: { settings: Settings }) {
             <textarea maxLength={600} rows={3} value={description} placeholder="What makes this house special? Who is it for?" onChange={(e) => setDescription(e.target.value)} />
           </label>
           <label className="small">Your name, as shown <span className="muted">(optional)</span><input maxLength={60} value={author} onChange={(e) => setAuthor(e.target.value)} /></label>
-          <p className="muted small">The gallery shows the plan, the 3D house and the estimate. Your email is never shown.</p>
+          <p className="muted small">The gallery shows the plan, the 3D house and the estimate. Your email is never shown. By sending it you agree to the gallery section of our <Link to="/terms" target="_blank">terms</Link>.</p>
           <div className="row">
             <button className="btn primary" disabled={busy || !title.trim()}>{busy ? 'Sending…' : 'Send for review'}</button>
             <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>

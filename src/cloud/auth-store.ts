@@ -8,6 +8,8 @@ interface AuthState {
   ready: boolean;
   user: User | null;
   isAdmin: boolean;
+  /** false while admin rights are being looked up for the signed-in user. */
+  adminChecked: boolean;
   /** The sign-in dialog. */
   dialog: boolean;
   /** What the user was trying to do when asked to sign in. */
@@ -29,6 +31,7 @@ export const useAuth = create<AuthState>((set) => ({
   ready: !supabase,
   user: null,
   isAdmin: false,
+  adminChecked: !supabase,
   dialog: false,
   reason: '',
   myDesigns: false,
@@ -47,7 +50,7 @@ export const useAuth = create<AuthState>((set) => ({
   },
   signOut: async () => {
     await supabase?.auth.signOut();
-    set({ user: null, isAdmin: false });
+    set({ user: null, isAdmin: false, adminChecked: true });
   },
 }));
 
@@ -61,10 +64,11 @@ if (supabase) {
   supabase.auth.onAuthStateChange((event, session) => {
     const user = session?.user ?? null;
     const prev = useAuth.getState().user;
-    useAuth.setState({ user, ready: true, ...(user ? {} : { isAdmin: false }) });
+    const changed = (user?.id ?? null) !== (prev?.id ?? null);
+    useAuth.setState({ user, ready: true, ...(user ? (changed ? { adminChecked: false } : {}) : { isAdmin: false, adminChecked: true }) });
     if (event === 'SIGNED_IN') useAuth.setState({ dialog: false });
     // Look up admin rights outside the auth callback (Supabase advises against awaiting in it).
-    if (user && user.id !== prev?.id) setTimeout(() => void checkAdmin(user).then((isAdmin) => useAuth.setState({ isAdmin })), 0);
+    if (user && changed) setTimeout(() => void checkAdmin(user).then((isAdmin) => useAuth.setState({ isAdmin, adminChecked: true })), 0);
   });
 }
 

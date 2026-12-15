@@ -55,7 +55,11 @@ export function PrivacyPage() {
         <li><b>Gallery submissions.</b> Designs you send to the community gallery, with the title, description and display name you write, and our review notes. Once approved, the design, title, description and display name are public. Your email address is never shown.</li>
         <li><b>Technical records.</b> Our hosting and database providers keep short-term logs (such as IP address, pages requested and errors) to run the service and protect it from abuse.</li>
       </ul>
-      <p>We do not use advertising or tracking cookies, and we do not run analytics or ad networks on the House Designer.</p>
+      <p>
+        We count visits with Vercel Web Analytics, which uses no cookies and does not identify you: it records the page, the referring site,
+        your country and the type of device and browser. We do not use advertising or tracking cookies, and there are no ad networks on the
+        House Designer.
+      </p>
 
       <h2>How we use it</h2>
       <ul>
@@ -71,7 +75,7 @@ export function PrivacyPage() {
       <ul>
         <li><b>Supabase</b>: database and sign-in.</li>
         <li><b>Resend</b>: sends the sign-in emails.</li>
-        <li><b>Vercel</b>: hosts the website.</li>
+        <li><b>Vercel</b>: hosts the website and counts visits (Web Analytics).</li>
         <li><b>Google</b>: only if you choose to sign in with Google.</li>
       </ul>
       <p>These providers may store and process data outside Guyana, including in the United States.</p>

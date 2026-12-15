@@ -1,5 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Analytics, type BeforeSendEvent } from '@vercel/analytics/react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { MyDesignsHost } from './cloud/AccountControls';
 import { SignInDialog } from './cloud/SignInDialog';
@@ -15,6 +16,17 @@ const RenderTemplate = lazy(() => import('./designer/RenderTemplate').then((m) =
 const SharedView = lazy(() => import('./designer/SharedView').then((m) => ({ default: m.SharedView })));
 const PrivacyPage = lazy(() => import('./legal/LegalPage').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('./legal/LegalPage').then((m) => ({ default: m.TermsPage })));
+
+// Vercel Web Analytics: page views only, no cookies. Individual share links
+// and gallery designs are counted together, and admin and thumbnail pages
+// are not counted.
+const tidyAnalytics = (event: BeforeSendEvent): BeforeSendEvent | null => {
+  const url = new URL(event.url);
+  if (/^\/(admin|render)(\/|$)/.test(url.pathname)) return null;
+  url.pathname = url.pathname.replace(/^\/s\/[^/]+/, '/s/[id]').replace(/^\/gallery\/[^/]+/, '/gallery/[id]');
+  url.hash = '';
+  return { ...event, url: url.toString() };
+};
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -35,6 +47,7 @@ createRoot(document.getElementById('root')!).render(
       </Suspense>
       <SignInDialog />
       <MyDesignsHost />
+      <Analytics beforeSend={tidyAnalytics} />
     </BrowserRouter>
   </StrictMode>,
 );

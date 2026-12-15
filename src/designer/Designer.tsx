@@ -18,6 +18,15 @@ import { TemplatePicker } from './TemplatePicker';
 import { Toolbar } from './Toolbar';
 
 const View3D = lazy(() => import('../three/View3D').then((m) => ({ default: m.View3D })));
+// Fetch the 3D engine once the plan is up and the browser is idle, so the
+// first tap on 3D doesn't wait for it.
+if (typeof window !== 'undefined') {
+  window.addEventListener('load', () => {
+    const go = () => void import('../three/View3D');
+    if ('requestIdleCallback' in window) setTimeout(() => requestIdleCallback(go, { timeout: 4000 }), 2500);
+    else setTimeout(go, 3500);
+  }, { once: true });
+}
 
 type PanelId = 'cost' | 'specs' | 'roof' | 'finishes' | 'learn' | 'share';
 const PANELS: { id: PanelId; label: string; icon: string }[] = [

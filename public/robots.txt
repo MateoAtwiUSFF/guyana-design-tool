@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /render/
+Disallow: /view
+Disallow: /s/
+
+Sitemap: https://design.guyanaframe.com/sitemap.xml

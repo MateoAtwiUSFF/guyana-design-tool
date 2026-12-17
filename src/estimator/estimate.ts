@@ -23,6 +23,7 @@ import { monoSlope, roofTypeName, sideOverhangs } from '../model/roof';
 import type { Design, PlanSide, Story } from '../model/types';
 import { type Money, ZERO, sum, usd } from './money';
 import { buyFor } from './catalog';
+import { isOpenDoorway } from '../model/door-styles';
 import { concreteTakeoff, drawnConcreteCost } from './concrete';
 import type { Settings } from './settings';
 import { roofingItem, trimOf } from './specs';
@@ -444,6 +445,8 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
   let windowMaterial = ZERO, extDoorMaterial = ZERO;
   const styleCounts: Record<string, number> = {};
   const op = settings.openings;
+  let cased = 0, arched = 0;
+  const special = { pocket: 0, barn: 0, bifold: 0 };
   for (const st of stories) {
     for (const w of st.walls) {
       const L = wallLength(w);
@@ -458,13 +461,18 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
           windowArea += o.widthFt * o.heightFt;
           windowMaterial = windowMaterial.plus(usd(op.windowMaterialUsdPerSqft).mul(o.widthFt * o.heightFt).mul(op.windowStyleFactor[style] ?? 1));
           styleCounts[style] = (styleCounts[style] ?? 0) + 1;
-        } else if (w.exterior) {
-          extDoors++;
-          extDoorMaterial = extDoorMaterial.plus(
-            o.style === 'sliding' ? usd(op.slidingDoorMaterialUsdEach)
-              : o.style === 'double' ? usd(op.exteriorDoorMaterialUsdEach).mul(op.doubleDoorFactor)
-                : usd(op.exteriorDoorMaterialUsdEach),
-          );
+        } else {
+          if (o.style === 'cased') cased++;
+          else if (o.style === 'arched') arched++;
+          else if (o.style === 'pocket' || o.style === 'barn' || o.style === 'bifold') special[o.style]++;
+          if (w.exterior && !isOpenDoorway(o.style)) {
+            extDoors++;
+            extDoorMaterial = extDoorMaterial.plus(
+              o.style === 'sliding' ? usd(op.slidingDoorMaterialUsdEach)
+                : o.style === 'double' || o.style === 'french' ? usd(op.exteriorDoorMaterialUsdEach).mul(op.doubleDoorFactor)
+                  : usd(op.exteriorDoorMaterialUsdEach),
+            );
+          }
         }
       }
     }
@@ -492,6 +500,33 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
       laborUsd: usd(op.windowInstallUsdEach).mul(windows),
       explain: `${r1(windowArea)} sq ft of window (${styles}), priced by size and style, plus installation each.`,
     });
+  }
+  {
+    // Pocket, barn and bifold doors: the frame kit, track or hardware on top of the door.
+    const names = { pocket: 'Pocket door frame kits', barn: 'Barn door tracks and hardware', bifold: 'Bifold door hardware' } as const;
+    for (const k of ['pocket', 'barn', 'bifold'] as const) {
+      const n = special[k];
+      const hw = op.doorHardware?.[k];
+      if (!n || !hw) continue;
+      otherLines.push({
+        id: `int-doors-${k}-hw`, label: names[k], qty: n, unit: 'each',
+        materialUsd: usd(hw.materialUsd).mul(n), laborUsd: usd(hw.laborUsd).mul(n),
+        explain: k === 'pocket' ? 'A steel pocket frame inside the wall for each pocket door, on top of the door itself.'
+          : k === 'barn' ? 'Track, rollers and stops for each barn door, on top of the door itself.'
+            : 'Pivots, track and hinges for each bifold, on top of the door itself.',
+      });
+    }
+    const each = (m: number) => usd(m);
+    const openings = cased + arched * op.archedOpeningFactor;
+    if (cased + arched) {
+      otherLines.push({
+        id: 'int-doors-cased', label: arched && !cased ? 'Arched openings' : arched ? 'Cased and arched openings' : 'Cased openings',
+        qty: cased + arched, unit: 'each',
+        materialUsd: each(op.casedOpeningMaterialUsdEach).mul(openings),
+        laborUsd: each(op.casedOpeningLaborUsdEach).mul(openings),
+        explain: `Doorways with trim and no door${arched ? `; arched ones take ${op.archedOpeningFactor}× the work for the curved head` : ''}.`,
+      });
+    }
   }
   if (extDoors) otherLines.push({ id: 'ext-doors', label: 'Exterior doors', qty: extDoors, unit: 'each', materialUsd: extDoorMaterial, laborUsd: usd(op.doorInstallUsdEach).mul(extDoors), explain: 'Doors in exterior walls; double and glass sliding doors cost more.' });
 

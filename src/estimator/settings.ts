@@ -239,6 +239,13 @@ export interface Settings {
     windowInstallUsdEach: number;
     exteriorDoorMaterialUsdEach: number;
     doorInstallUsdEach: number;
+    /** Extra for pocket, barn and bifold doors, on top of the door itself: frame kit, track, hardware. */
+    doorHardware: Record<'pocket' | 'barn' | 'bifold', { materialUsd: number; laborUsd: number }>;
+    /** Cased opening (doorway with trim, no door), each. */
+    casedOpeningMaterialUsdEach: number;
+    casedOpeningLaborUsdEach: number;
+    /** An arched opening costs this many times a cased one. */
+    archedOpeningFactor: number;
   };
 
   allowances: {
@@ -411,6 +418,14 @@ export const DEFAULT_SETTINGS: Settings = {
     windowInstallUsdEach: 100,
     exteriorDoorMaterialUsdEach: 550,
     doorInstallUsdEach: 90,
+    doorHardware: {
+      pocket: { materialUsd: 160, laborUsd: 120 },
+      barn: { materialUsd: 220, laborUsd: 60 },
+      bifold: { materialUsd: 45, laborUsd: 40 },
+    },
+    casedOpeningMaterialUsdEach: 45,
+    casedOpeningLaborUsdEach: 70,
+    archedOpeningFactor: 2,
   },
 
   // Placeholder starting values: confirm with Guyanese contractors.

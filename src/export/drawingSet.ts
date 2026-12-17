@@ -332,6 +332,14 @@ const floorPlanSheet = (c: Ctx, si: number, number: string, marks: Map<Opening, 
           lw(c, 0.45);
         }
         for (const pts of sym.panels) poly(c, pts.map(P), 'F');
+        for (const st of sym.strokes) {
+          const pts = st.pts.map(P);
+          lw(c, st.heavy ? 0.9 : 0.3);
+          if (st.dashed) doc.setLineDashPattern([1.2, 0.9], 0);
+          for (let i = 1; i < pts.length; i++) doc.line(pts[i - 1]!.x, pts[i - 1]!.y, pts[i]!.x, pts[i]!.y);
+          if (st.dashed) doc.setLineDashPattern([], 0);
+          lw(c, 0.45);
+        }
       }
       // Mark tag outside the wall.
       const mark = marks.get(o);

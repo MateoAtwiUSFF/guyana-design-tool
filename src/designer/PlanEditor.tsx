@@ -995,6 +995,16 @@ function WallShape({ wall, story, px, selected, selectedOpening }: { wall: Wall;
                   {sym.panels.map((pts, i) => (
                     <polygon key={i} points={pts.map((q) => `${q.x},${q.y}`).join(' ')} className="door-leaf" />
                   ))}
+                  {sym.strokes.map((st, i) => (
+                    <polyline
+                      key={`s${i}`}
+                      points={st.pts.map((q) => `${q.x},${q.y}`).join(' ')}
+                      fill="none"
+                      className={st.heavy ? 'door-fold' : 'door-hidden'}
+                      strokeWidth={(st.heavy ? 3 : 1.2) * px}
+                      strokeDasharray={st.dashed ? `${5 * px} ${3.5 * px}` : undefined}
+                    />
+                  ))}
                 </>
               ))(doorSymbol(wall, o, t))
             )}

@@ -163,7 +163,7 @@ function WallMesh({ design, wall, openings, y0, rim, poly }: { design: Design; w
       ))}
       {sorted.map((o) => (
         <group key={o.id} position={[o.offsetFt, o.sillFt + o.heightFt / 2, 0]}>
-          <OpeningFill o={o} exterior={wall.exterior} t={t} out={out} trim={trim} fretwork={!!design.fretwork} />
+          <OpeningFill o={o} exterior={wall.exterior} t={t} out={out} trim={trim} fretwork={!!design.fretwork} wallColor={color} />
           {wall.exterior &&
             [
               [0, o.heightFt / 2 + 0.12, o.widthFt + 0.5, 0.25],

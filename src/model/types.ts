@@ -23,7 +23,7 @@ export type OpeningKind = 'window' | 'door';
 
 /** How a window opens / looks. Demerara = the Guyanese sloping louvred hood. */
 export type WindowStyle = 'sliding' | 'casement' | 'jalousie' | 'demerara' | 'fixed';
-export type DoorStyle = 'single' | 'double' | 'sliding';
+export type DoorStyle = 'single' | 'double' | 'french' | 'pocket' | 'barn' | 'bifold' | 'sliding' | 'cased' | 'arched';
 
 export interface Opening {
   id: string;

@@ -99,6 +99,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .door { stroke: #7a5a3a; fill: none; }
 .door-swing { stroke: #1d2733; fill: none; }
 .door-leaf { fill: #1d2733; stroke: none; }
+.door-fold { stroke: #1d2733; stroke-linejoin: round; }
+.door-hidden { stroke: #1d2733; }
 .room-label-halo { stroke: rgba(255,255,255,0.9); stroke-linejoin: round; }
 .room-label { fill: #2b3540; font-weight: 600; pointer-events: none; }
 .room-sub, .wall-dim { fill: var(--muted); pointer-events: none; }
@@ -616,3 +618,8 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .inspector-foot .nudge-label { display: none; }
 .inspector-foot .btn.danger { margin: 0 0 0 auto; }
 .inspector.collapsed .inspector-foot { display: none; }
+/* Door style picker in the inspector */
+.door-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; margin: 6px 0 8px; }
+.door-style { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 0.72rem; line-height: 1.15; text-align: center; touch-action: manipulation; }
+.door-style.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: #fffaf3; }
+.door-style-ico { width: 64px; height: 36px; }

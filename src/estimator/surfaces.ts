@@ -7,6 +7,7 @@ import { type CatalogItem, buyFor } from './catalog';
 import { type Money, usd } from './money';
 import type { Settings } from './settings';
 import { roomItem, sidingItem, slotItem } from './specs';
+import { doorStyle } from '../model/door-styles';
 
 export interface BuyInfo {
   item: string;
@@ -90,7 +91,7 @@ export const surfaceLines = (settings: Settings, design: Design, stories: Story[
       }
       const ux = (w.b.x - w.a.x) / (L || 1), uy = (w.b.y - w.a.y) / (L || 1);
       for (const o of ops) {
-        if (o.kind === 'door' && !w.exterior) intDoors++;
+        if (o.kind === 'door' && !w.exterior) intDoors += doorStyle(o.style).slabs;
         const c = pointAlong(w, o.offsetFt);
         for (const sgn of [1, -1]) {
           const r = roomAt(rooms, { x: c.x - uy * 0.6 * sgn, y: c.y + ux * 0.6 * sgn });

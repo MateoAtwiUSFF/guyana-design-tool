@@ -1,13 +1,15 @@
 // Edit the selected wall, opening, room or furniture.
 import { useIsPhone, useSheetDrag } from '../ui/useSheetDrag';
 import { canNudge, nudgeSelection } from '../model/nudge';
+import { DOOR_STYLES, doorStyle } from '../model/door-styles';
+import { doorSymbol, swingArcPath } from '../model/door-symbol';
 import { useState } from 'react';
 import { FURNITURE, ROOM_TYPES, furnitureSize } from '../model/catalog';
 import { uid } from '../model/factory';
 import { concreteOf, footingsUnderColumns, turndownsAlongEdges, wallTop } from '../model/concrete-edit';
 import { TREAD_MAX_FT, TREAD_MIN_FT, stairGeometry, treadOf } from '../model/levels';
 import { wallLength } from '../model/geometry';
-import type { Dir, DoorStyle, Porch, Room, RoomType, Stair, WindowStyle } from '../model/types';
+import type { Dir, DoorStyle, Opening, Porch, Room, RoomType, Stair, Wall, WindowStyle } from '../model/types';
 import { CATEGORY_LABELS, type CatalogCategory } from '../estimator/catalog';
 import { itemsOf } from '../estimator/specs';
 import { polygonArea, roomArea } from '../model/geometry';
@@ -89,35 +91,54 @@ export function Inspector() {
     const o = story.openings.find((x) => x.id === selection.id);
     if (!o) return null;
     const set = (k: 'widthFt' | 'heightFt' | 'sillFt', v: number) => edit((s) => { const t = s.openings.find((x) => x.id === o.id)!; t[k] = v; });
+    const chooseStyle = (next: WindowStyle | DoorStyle) => edit((s) => {
+      const t = s.openings.find((x) => x.id === o.id)!;
+      // A door still at its style's usual width takes the new style's usual width.
+      if (t.kind === 'door' && Math.abs(t.widthFt - doorStyle(t.style).widthFt) < 0.05) {
+        const w = s.walls.find((x) => x.id === t.wallId);
+        const L = w ? Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) : Infinity;
+        t.widthFt = Math.min(doorStyle(next).widthFt, L - 0.5);
+        t.offsetFt = Math.max(t.widthFt / 2, Math.min(L - t.widthFt / 2, t.offsetFt));
+      }
+      t.style = next;
+    });
     body = (
       <>
-        <h3>{o.kind === 'window' ? 'Window' : 'Door'}</h3>
+        <h3>{o.kind === 'window' ? 'Window' : doorStyle(o.style).label}</h3>
         <div className="fields">
           <Num label="Width ft" value={o.widthFt} onChange={(v) => set('widthFt', Math.max(1, v))} />
           <Num label="Height ft" value={o.heightFt} onChange={(v) => set('heightFt', Math.max(1, v))} />
           {o.kind === 'window' && <Num label="Sill ft" value={o.sillFt} onChange={(v) => set('sillFt', v)} />}
-          <label className="field">
+          {o.kind === 'window' && <label className="field">
             <span>Style</span>
             <select
               value={o.style ?? (o.kind === 'window' ? 'sliding' : 'single')}
-              onChange={(e) => edit((s) => { s.openings.find((x) => x.id === o.id)!.style = e.target.value as WindowStyle | DoorStyle; })}
+              onChange={(e) => chooseStyle(e.target.value as WindowStyle | DoorStyle)}
             >
               {(o.kind === 'window'
                 ? [['sliding', 'Sliding'], ['casement', 'Casement'], ['jalousie', 'Jalousie (louvres)'], ['demerara', 'Demerara window'], ['fixed', 'Fixed']]
-                : [['single', 'Single door'], ['double', 'Double doors'], ['sliding', 'Glass sliding door']]
+                : DOOR_STYLES.map((d) => [d.id, d.label])
               ).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-          </label>
+          </label>}
         </div>
-        {o.kind === 'door' && o.style !== 'sliding' && (
-          <div className="row-btns">
-            <button className="btn small" onClick={() => edit((s) => { const t = s.openings.find((x) => x.id === o.id)!; t.swingFlip = !t.swingFlip; })}>⇅ Swing to other side</button>
-            {(o.style ?? 'single') === 'single' && (
-              <button className="btn small" onClick={() => edit((s) => { const t = s.openings.find((x) => x.id === o.id)!; t.hingeFlip = !t.hingeFlip; })}>⇄ Hinge other end</button>
-            )}
-          </div>
-        )}
-        {o.kind === 'door' && o.style !== 'sliding' && <p className="muted small">Shortcut: F flips the swing{(o.style ?? 'single') === 'single' ? ', Shift+F the hinge' : ''}.</p>}
+        {o.kind === 'door' && (() => {
+          const ds = doorStyle(o.style);
+          const flipSide = ds.swings || ds.id === 'barn' || ds.id === 'bifold';
+          const flipEnd = ds.id === 'single' || ds.id === 'pocket' || ds.id === 'barn' || (ds.id === 'bifold' && o.widthFt <= 3.5);
+          return (
+            <>
+              <DoorStylePicker value={ds.id} onPick={chooseStyle} />
+              {(flipSide || flipEnd) && (
+                <div className="row-btns">
+                  {flipSide && <button className="btn small" onClick={() => edit((s) => { const t = s.openings.find((x) => x.id === o.id)!; t.swingFlip = !t.swingFlip; })}>⇅ {ds.swings ? 'Swing' : 'Move'} to other side</button>}
+                  {flipEnd && <button className="btn small" onClick={() => edit((s) => { const t = s.openings.find((x) => x.id === o.id)!; t.hingeFlip = !t.hingeFlip; })}>⇄ {ds.id === 'single' ? 'Hinge other end' : ds.id === 'bifold' ? 'Fold from other end' : 'Slide the other way'}</button>}
+                </div>
+              )}
+              <p className="muted small">{ds.note}{ds.swings ? ` Shortcut: F flips the swing${ds.id === 'single' ? ', Shift+F the hinge' : ''}.` : ''}</p>
+            </>
+          );
+        })()}
         {o.style === 'demerara' && <p className="muted small">The Demerara window: a sloping louvred shutter that shades the glass and lets air in even when it rains. A Guyanese original.</p>}
         {o.style === 'jalousie' && <p className="muted small">Jalousie windows are rows of glass louvres that tilt open for breeze.</p>}
         <p className="muted small">Each opening gets extra studs on both sides, a box header above and short "cripple" studs. Drag it along the wall to move it.</p>
@@ -394,5 +415,43 @@ function Nudge({ along, onMove }: { along: boolean; onMove: (dx: number, dy: num
         <button className={step === 1 ? 'on' : ''} onClick={() => setStep(1)}>1 ft</button>
       </div>
     </div>
+  );
+}
+
+/** Door styles as small plan symbols to tap. */
+function DoorStylePicker({ value, onPick }: { value: DoorStyle; onPick: (id: DoorStyle) => void }) {
+  return (
+    <div className="door-styles" role="radiogroup" aria-label="Door style">
+      {DOOR_STYLES.map((d) => (
+        <button key={d.id} role="radio" aria-checked={value === d.id} className={`door-style ${value === d.id ? 'on' : ''}`} onClick={() => onPick(d.id)} title={d.note}>
+          <DoorStyleIcon style={d.id} />
+          <span>{d.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DoorStyleIcon({ style }: { style: DoorStyle }) {
+  const W = doorStyle(style).widthFt;
+  const wall: Wall = { id: 'w', a: { x: -4, y: 0 }, b: { x: 4, y: 0 }, exterior: false };
+  const o: Opening = { id: 'o', wallId: 'w', kind: 'door', offsetFt: 4, widthFt: Math.min(W, 4.4), heightFt: 7, sillFt: 0, style };
+  const sym = doorSymbol(wall, o, 0.45);
+  const s0 = 4 - o.widthFt / 2 - 4, s1 = 4 + o.widthFt / 2 - 4;
+  return (
+    <svg viewBox="-4.2 -3.2 8.4 4.6" className="door-style-ico" aria-hidden>
+      <line x1={-4} y1={0} x2={s0} y2={0} stroke="#1d2733" strokeWidth={0.45} />
+      <line x1={s1} y1={0} x2={4} y2={0} stroke="#1d2733" strokeWidth={0.45} />
+      {sym.leaves.map((l, i) => (
+        <g key={i}>
+          <path d={swingArcPath(l)} fill="none" stroke="#1d2733" strokeWidth={0.08} />
+          <polygon points={l.leaf.map((q) => `${q.x},${q.y}`).join(' ')} fill="#1d2733" />
+        </g>
+      ))}
+      {sym.panels.map((pts, i) => <polygon key={i} points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="#1d2733" />)}
+      {sym.strokes.map((st, i) => (
+        <polyline key={i} points={st.pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="#1d2733" strokeWidth={st.heavy ? 0.2 : 0.08} strokeDasharray={st.dashed ? '0.3 0.2' : undefined} />
+      ))}
+    </svg>
   );
 }

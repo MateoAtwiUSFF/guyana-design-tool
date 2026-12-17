@@ -73,7 +73,15 @@ const wallMembers = (design: Design, story: Story, y0: number): Member[] => {
     const at = (s: number, y: number): V3 => [w.a.x + ux * s, y, w.a.y + uz * s];
     // Bottom and top tracks.
     out.push(m('track', at(0, y0 + 0.03), at(L, y0 + 0.03)), m('track', at(0, y0 + H - 0.03), at(L, y0 + H - 0.03)));
-    const ops = story.openings.filter((o) => o.wallId === w.id).map((o) => ({ s0: o.offsetFt - o.widthFt / 2, s1: o.offsetFt + o.widthFt / 2, sill: o.sillFt, head: o.sillFt + o.heightFt }));
+    // A pocket door's frame spans the doorway and the pocket beside it (no studs where the door slides in).
+    const ops = story.openings.filter((o) => o.wallId === w.id).map((o) => {
+      const pocket = o.kind === 'door' && o.style === 'pocket' ? o.widthFt : 0;
+      return {
+        s0: o.offsetFt - o.widthFt / 2 - (o.hingeFlip ? 0 : pocket),
+        s1: o.offsetFt + o.widthFt / 2 + (o.hingeFlip ? pocket : 0),
+        sill: o.sillFt, head: o.sillFt + o.heightFt,
+      };
+    });
     const inOpening = (s: number) => ops.find((o) => s > o.s0 - 0.1 && s < o.s1 + 0.1);
     for (const s of stations(0, L, STUD_OC)) {
       const o = inOpening(s);

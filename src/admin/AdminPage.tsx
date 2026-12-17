@@ -398,6 +398,15 @@ function AdminEditor() {
             {n({ label: 'Window install', kind: 'usd', value: settings.openings.windowInstallUsdEach, onChange: (v) => u((s) => { s.openings.windowInstallUsdEach = v; }), help: 'each' })}
             {n({ label: 'Exterior door', kind: 'usd', value: settings.openings.exteriorDoorMaterialUsdEach, onChange: (v) => u((s) => { s.openings.exteriorDoorMaterialUsdEach = v; }), help: 'material, each' })}
             {n({ label: 'Door install', kind: 'usd', value: settings.openings.doorInstallUsdEach, onChange: (v) => u((s) => { s.openings.doorInstallUsdEach = v; }), help: 'each' })}
+            {(['pocket', 'barn', 'bifold'] as const).map((k) => (
+              <Fragment key={k}>
+                {n({ label: `${k[0]!.toUpperCase()}${k.slice(1)} door extra, material`, kind: 'usd', value: settings.openings.doorHardware[k].materialUsd, onChange: (v) => u((s) => { s.openings.doorHardware[k].materialUsd = v; }), help: k === 'pocket' ? 'pocket frame kit, each' : k === 'barn' ? 'track and hardware, each' : 'hardware, each' })}
+                {n({ label: `${k[0]!.toUpperCase()}${k.slice(1)} door extra, labour`, kind: 'usd', value: settings.openings.doorHardware[k].laborUsd, onChange: (v) => u((s) => { s.openings.doorHardware[k].laborUsd = v; }), help: 'each' })}
+              </Fragment>
+            ))}
+            {n({ label: 'Cased opening, material', kind: 'usd', value: settings.openings.casedOpeningMaterialUsdEach, onChange: (v) => u((s) => { s.openings.casedOpeningMaterialUsdEach = v; }), help: 'trim, each' })}
+            {n({ label: 'Cased opening, labour', kind: 'usd', value: settings.openings.casedOpeningLaborUsdEach, onChange: (v) => u((s) => { s.openings.casedOpeningLaborUsdEach = v; }), help: 'each' })}
+            {n({ label: 'Arched opening factor', value: settings.openings.archedOpeningFactor, step: 0.1, onChange: (v) => u((s) => { s.openings.archedOpeningFactor = v; }), help: 'times a cased opening' })}
           </Card>
 
           <Card title="Allowances">

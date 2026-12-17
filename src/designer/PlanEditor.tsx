@@ -11,7 +11,7 @@ import { snapPoint } from './snapping';
 import { boundaryEdges, isAutoSite, siteBoundary } from '../model/site';
 import { CONCRETE_DEFAULTS, CONCRETE_LABELS, beamStory, columnOnStory, concreteOf, removeConcrete, turndownsAlongEdges, footingsUnderColumns, wallTop, type ConcreteKind } from '../model/concrete-edit';
 import type { Design, Furniture, Pt, Stair, Story, Wall } from '../model/types';
-import { currentStory, useDesign, useEditMode } from '../state/design-store';
+import { currentStory, useDesign, useEditMode, type Selection } from '../state/design-store';
 
 const fmtLen = (ft: number) => {
   const inches = Math.round(ft * 12);
@@ -36,10 +36,13 @@ type Drag =
   | { kind: 'roomMove'; id: string; offset: Pt }
   | { kind: 'area'; target: 'porch' | 'carport'; a: Pt; b: Pt }
   | { kind: 'move'; target: 'porch' | 'carport' | 'stair'; id: string; offset: Pt }
-  | { kind: 'opening'; id: string }
+  | { kind: 'opening'; id: string; delta: number }
   | { kind: 'sitePoint'; index: number }
-  | { kind: 'concreteMove'; item: ConcreteKind; id: string; last: Pt }
+  | { kind: 'concreteMove'; item: ConcreteKind; id: string; last: Pt; offset: Pt }
   | null;
+
+/** Things a finger can drag to move. */
+const MOVABLE = new Set<string>(['furniture', 'concrete', 'porch', 'carport', 'stair', 'opening']);
 
 /** Drags that move something already placed (they wait for a real drag on touch). */
 const MOVES = new Set<string>(['endpoint', 'furniture', 'roomMove', 'move', 'opening', 'sitePoint', 'concreteMove']);
@@ -76,9 +79,13 @@ export function PlanEditor() {
   const [drag, setDrag] = useState<Drag>(null);
   const [chain, setChain] = useState<Pt[]>([]);
   const [cursor, setCursor] = useState<Pt | null>(null);
+  /** Phones: where the finger is (screen px in the plan) while dragging, for the magnifier. */
+  const [loupe, setLoupe] = useState<{ finger: Pt; target: Pt } | null>(null);
   const pointers = useRef(new Map<number, Pt>());
   const pinch = useRef<{ d: number; mid: Pt; vb: ViewBox } | null>(null);
   const downAt = useRef<{ x: number; y: number; live: boolean } | null>(null);
+  /** A press that may turn out to be a tap: on release without moving, select this. */
+  const tapSelect = useRef<{ hit: Selection } | null>(null);
 
   useEffect(() => {
     const el = svgRef.current;
@@ -213,16 +220,28 @@ export function PlanEditor() {
 
   const hitTest = (p: Pt) => {
     const tol = (coarse ? 22 : 12) / vb.scale;
-    for (const o of story.openings) {
-      const w = story.walls.find((x) => x.id === o.wallId);
-      if (w && dist(pointAlong(w, o.offsetFt), p) < Math.max(tol, o.widthFt / 2)) return { kind: 'opening' as const, id: o.id };
-    }
+    // Doors and windows: a band along the wall over the opening. A tight band
+    // first, so a sofa against the wall is not lost to the window behind it,
+    // then the full finger-sized band once furniture has had its turn.
+    const opening = (band: number) => {
+      for (const o of story.openings) {
+        const w = story.walls.find((x) => x.id === o.wallId);
+        if (!w) continue;
+        const pr = projectOnWall(p, w);
+        if (pr.d < band && Math.abs(pr.offset - o.offsetFt) < o.widthFt / 2 + tol * 0.25) return { kind: 'opening' as const, id: o.id };
+      }
+      return null;
+    };
+    const tight = opening(Math.max(0.4, tol * 0.35));
+    if (tight) return tight;
     // Rugs last, so the piece standing on a rug is picked first.
     for (const f of [...story.furniture].reverse().sort((a, b) => Number(a.kind === 'rug') - Number(b.kind === 'rug'))) {
       const sz = furnitureSize(f);
       const { u, v } = planToFurniture(f, p);
       if (Math.abs(u) < sz.w / 2 && Math.abs(v) < sz.d / 2) return { kind: 'furniture' as const, id: f.id };
     }
+    const loose = opening(tol);
+    if (loose) return loose;
     const cc = design.concrete;
     for (const c of cc?.columns ?? []) {
       const h = Math.max(c.sizeIn / 24, tol);
@@ -258,7 +277,46 @@ export function PlanEditor() {
     return null;
   };
 
+  /** Start moving a placed thing; the offset keeps it where it is relative to the finger. */
+  const beginMove = (hit: NonNullable<Selection>, raw: Pt): boolean => {
+    if (hit.kind === 'furniture') {
+      const f = story.furniture.find((x) => x.id === hit.id);
+      if (!f) return false;
+      checkpoint();
+      setDrag({ kind: 'furniture', id: hit.id, offset: { x: raw.x - f.x, y: raw.y - f.y } });
+      return true;
+    }
+    if (hit.kind === 'concrete') {
+      if (hit.item === 'beam' || hit.item === 'turndown') return false;
+      const c = concreteOf(design);
+      const o = hit.item === 'column' ? c.columns.find((x) => x.id === hit.id) : hit.item === 'footing' ? c.footings.find((x) => x.id === hit.id) : null;
+      checkpoint();
+      setDrag({ kind: 'concreteMove', item: hit.item, id: hit.id, last: raw, offset: o ? { x: raw.x - o.x, y: raw.y - o.y } : { x: 0, y: 0 } });
+      return true;
+    }
+    if (hit.kind === 'porch' || hit.kind === 'carport' || hit.kind === 'stair') {
+      const obj =
+        hit.kind === 'porch' ? story.porches?.find((x) => x.id === hit.id)
+          : hit.kind === 'carport' ? design.carports?.find((x) => x.id === hit.id)
+            : design.stairs?.find((x) => x.id === hit.id);
+      if (!obj) return false;
+      checkpoint();
+      setDrag({ kind: 'move', target: hit.kind, id: hit.id, offset: { x: raw.x - obj.x, y: raw.y - obj.y } });
+      return true;
+    }
+    if (hit.kind === 'opening') {
+      const o = story.openings.find((x) => x.id === hit.id);
+      const w = o && story.walls.find((x) => x.id === o.wallId);
+      if (!o || !w) return false;
+      checkpoint();
+      setDrag({ kind: 'opening', id: hit.id, delta: projectOnWall(raw, w).offset - o.offsetFt });
+      return true;
+    }
+    return false;
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
+    tapSelect.current = null;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     svgRef.current!.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -379,33 +437,19 @@ export function PlanEditor() {
           }
         }
         const hit = hitTest(raw);
-        select(hit);
-        if (hit?.kind === 'furniture') {
-          const f = story.furniture.find((x) => x.id === hit.id)!;
-          checkpoint();
-          setDrag({ kind: 'furniture', id: hit.id, offset: { x: raw.x - f.x, y: raw.y - f.y } });
-        } else if (hit?.kind === 'concrete' && hit.item !== 'beam' && hit.item !== 'turndown') {
-          checkpoint();
-          setDrag({ kind: 'concreteMove', item: hit.item, id: hit.id, last: raw });
-        } else if (hit?.kind === 'room') {
-          const r = story.rooms.find((x) => x.id === hit.id)!;
-          // Rooms follow the walls: select to rename or change type, never drag.
-          void r;
-        } else if (hit?.kind === 'porch' || hit?.kind === 'carport' || hit?.kind === 'stair') {
-          const obj =
-            hit.kind === 'porch' ? story.porches?.find((x) => x.id === hit.id)
-              : hit.kind === 'carport' ? design.carports?.find((x) => x.id === hit.id)
-                : design.stairs?.find((x) => x.id === hit.id);
-          if (obj) {
-            checkpoint();
-            setDrag({ kind: 'move', target: hit.kind, id: hit.id, offset: { x: raw.x - obj.x, y: raw.y - obj.y } });
+        // Phones: with something movable selected, a drag anywhere that does
+        // not land on another movable thing moves the selection, so the finger
+        // never has to cover it. A plain tap still selects what is under it.
+        const sel = selection;
+        if (coarse && sel && MOVABLE.has(sel.kind) && (!hit || !MOVABLE.has(hit.kind) || hit.id === sel.id)) {
+          if (beginMove(sel, raw)) {
+            tapSelect.current = { hit };
+            return;
           }
-        } else if (hit?.kind === 'opening') {
-          checkpoint();
-          setDrag({ kind: 'opening', id: hit.id });
-        } else if (!hit) {
-          setDrag({ kind: 'pan', start: { x: e.clientX, y: e.clientY }, vb });
         }
+        select(hit);
+        if (hit && MOVABLE.has(hit.kind)) beginMove(hit, raw);
+        else if (!hit) setDrag({ kind: 'pan', start: { x: e.clientX, y: e.clientY }, vb });
         return;
       }
     }
@@ -432,6 +476,24 @@ export function PlanEditor() {
     if (coarse && downAt.current && !downAt.current.live && MOVES.has(drag.kind)) {
       if (Math.hypot(e.clientX - downAt.current.x, e.clientY - downAt.current.y) < 10) return;
       downAt.current.live = true;
+    }
+    if (coarse && drag.kind !== 'pan') {
+      // Magnify what is being moved (it may be away from the finger), shown above the finger.
+      const r = svgRef.current!.getBoundingClientRect();
+      const t: Pt =
+        drag.kind === 'furniture' || drag.kind === 'move' ? { x: raw.x - drag.offset.x, y: raw.y - drag.offset.y }
+          : drag.kind === 'concreteMove' && drag.item !== 'slab' ? { x: raw.x - drag.offset.x, y: raw.y - drag.offset.y }
+            : drag.kind === 'endpoint' ? drag.from
+              : drag.kind === 'opening' ? (() => {
+                  const o = story.openings.find((x) => x.id === drag.id);
+                  const w = o && story.walls.find((x) => x.id === o.wallId);
+                  return o && w ? pointAlong(w, o.offsetFt) : raw;
+                })()
+                : raw;
+      setLoupe({
+        finger: { x: e.clientX - r.left, y: e.clientY - r.top },
+        target: { x: size.w / 2 + (t.x - vb.cx) * vb.scale, y: size.h / 2 + (t.y - vb.cy) * vb.scale },
+      });
     }
     switch (drag.kind) {
       case 'pan':
@@ -495,7 +557,7 @@ export function PlanEditor() {
           setDrag({ ...drag, last: { x: drag.last.x + dx, y: drag.last.y + dy } });
           return;
         }
-        const q = snap(raw);
+        const q = snap({ x: raw.x - drag.offset.x, y: raw.y - drag.offset.y });
         replace((d) => {
           const c = concreteOf(d);
           const o = drag.item === 'column' ? c.columns.find((x) => x.id === drag.id) : c.footings.find((x) => x.id === drag.id);
@@ -529,7 +591,7 @@ export function PlanEditor() {
           const w = o && st.walls.find((x) => x.id === o.wallId);
           if (!o || !w) return;
           const L = wallLength(w);
-          const off = Math.round(projectOnWall(raw, w).offset * 4) / 4;
+          const off = Math.round((projectOnWall(raw, w).offset - drag.delta) * 4) / 4;
           o.offsetFt = Math.max(o.widthFt / 2, Math.min(L - o.widthFt / 2, off));
         });
         return;
@@ -540,6 +602,12 @@ export function PlanEditor() {
     pointers.current.delete(e.pointerId);
     if (!drawsChain) setGuide(null);
     if (pointers.current.size < 2) pinch.current = null;
+    setLoupe(null);
+    if (tapSelect.current) {
+      const t = tapSelect.current;
+      tapSelect.current = null;
+      if (!downAt.current?.live) select(t.hit);
+    }
     if (!drag) return;
     switch (drag.kind) {
       case 'wallPoint': {
@@ -653,7 +721,7 @@ export function PlanEditor() {
         onPointerLeave={() => { setCursor(null); setGuide(null); }}
         onWheel={onWheel}
       >
-        <g transform={transform}>
+        <g id="plan-g" transform={transform}>
           <Grid vb={vb} size={size} />
           {editMode === 'advanced' && storyIndex === 0 && <LotLines pts={lot} auto={lotAuto} px={px} editing={tool.kind === 'site'} />}
           {below && <Ghost story={below} px={px} />}
@@ -733,6 +801,7 @@ export function PlanEditor() {
             </>
           )}
         </g>
+        {loupe && <Loupe finger={loupe.finger} at={loupe.target} size={size} />}
       </svg>
       {tool.kind === 'wall' && (
         <div className="plan-hint">
@@ -1095,6 +1164,27 @@ function ConcreteAbove({ design, story, px, selectedId }: { design: Design; stor
           </g>
         );
       })}
+    </g>
+  );
+}
+
+/** A magnifier above the finger: the plan at twice the size, so what is under
+ *  the fingertip can be seen while placing or moving it. */
+function Loupe({ finger, at, size }: { finger: Pt; at: Pt; size: { w: number; h: number } }) {
+  const R = 58, ZOOM = 2;
+  // Sit above the finger; near the top edge, go to the side instead.
+  let cx = finger.x, cy = finger.y - R - 46;
+  if (cy < R + 4) { cy = Math.max(R + 4, finger.y); cx = finger.x + (finger.x < size.w / 2 ? 1 : -1) * (R + 46); }
+  cx = Math.max(R + 4, Math.min(size.w - R - 4, cx));
+  return (
+    <g className="loupe" pointerEvents="none">
+      <clipPath id="loupe-clip"><circle cx={cx} cy={cy} r={R} /></clipPath>
+      <circle cx={cx} cy={cy} r={R} className="loupe-bg" />
+      <g clipPath="url(#loupe-clip)">
+        <use href="#plan-g" transform={`translate(${cx} ${cy}) scale(${ZOOM}) translate(${-at.x} ${-at.y})`} />
+      </g>
+      <circle cx={cx} cy={cy} r={R} className="loupe-ring" />
+      <path d={`M${cx - 9} ${cy}h18M${cx} ${cy - 9}v18`} className="loupe-cross" />
     </g>
   );
 }

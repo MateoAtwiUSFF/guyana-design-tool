@@ -1,5 +1,7 @@
 // Edit the selected wall, opening, room or furniture.
 import { useIsPhone, useSheetDrag } from '../ui/useSheetDrag';
+import { canNudge, nudgeSelection } from '../model/nudge';
+import { useState } from 'react';
 import { FURNITURE, ROOM_TYPES, furnitureSize } from '../model/catalog';
 import { uid } from '../model/factory';
 import { concreteOf, footingsUnderColumns, turndownsAlongEdges, wallTop } from '../model/concrete-edit';
@@ -365,7 +367,31 @@ export function Inspector() {
       <button className="close" onClick={() => select(null)} aria-label="Close">×</button>
       <div className="inspector-body">
         {body}
+      </div>
+      <div className="inspector-foot">
+        {canNudge(selection) && <Nudge along={selection.kind === 'opening'} onMove={(dx, dy) => change((d) => nudgeSelection(d, storyIndex, selection, dx, dy))} />}
         <button className="btn danger" onClick={del}>Delete</button>
+      </div>
+    </div>
+  );
+}
+
+/** Arrow buttons that move the selection a small step: exact placement
+ *  without dragging. Doors and windows slide along their wall. */
+function Nudge({ along, onMove }: { along: boolean; onMove: (dx: number, dy: number) => void }) {
+  const [step, setStep] = useState(0.25);
+  return (
+    <div className="nudge">
+      <span className="nudge-label">{along ? 'Slide along the wall' : 'Move'}</span>
+      <div className={`nudge-pad ${along ? "along" : ""}`}>
+        {!along && <button className="nudge-up" onClick={() => onMove(0, -step)} aria-label="Move up">▲</button>}
+        <button className="nudge-left" onClick={() => onMove(-step, 0)} aria-label={along ? 'Slide one way' : 'Move left'}>◀</button>
+        <button className="nudge-right" onClick={() => onMove(step, 0)} aria-label={along ? 'Slide the other way' : 'Move right'}>▶</button>
+        {!along && <button className="nudge-down" onClick={() => onMove(0, step)} aria-label="Move down">▼</button>}
+      </div>
+      <div className="seg nudge-step" role="group" aria-label="Step">
+        <button className={step === 0.25 ? 'on' : ''} onClick={() => setStep(0.25)}>3 in</button>
+        <button className={step === 1 ? 'on' : ''} onClick={() => setStep(1)}>1 ft</button>
       </div>
     </div>
   );

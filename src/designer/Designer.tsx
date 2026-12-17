@@ -19,6 +19,7 @@ import { BomModal, SpecsPanel } from './SpecsPanel';
 import { exportDrawingSet } from '../export/exportPdf';
 import { TemplatePicker } from './TemplatePicker';
 import { Toolbar } from './Toolbar';
+import { FloorPill, MobileBar } from './MobileBar';
 
 const View3D = lazy(() => import('../three/View3D').then((m) => ({ default: m.View3D })));
 // Fetch the 3D engine once the plan is up and the browser is idle, so the
@@ -115,7 +116,7 @@ export function Designer() {
   };
 
   return (
-    <div className={`app ${panel ? 'panel-open' : ''}`}>
+    <div className={`app ${panel ? 'panel-open' : ''} ${phone ? 'phone' : ''}`}>
       <header className="topbar">
         <a className="brand" href={settings.education.websiteUrl} target="_blank" rel="noreferrer" title="Frames and Supplies (Guyana)">
           <span className="logo">GF</span>
@@ -167,7 +168,7 @@ export function Designer() {
         )}
       </header>
 
-      <div className="floors">
+      {!phone && <div className="floors">
         {design.stories.map((s, i) => (
           <button key={s.id} className={`chip ${i === storyIndex ? 'on' : ''}`} onClick={() => setStory(i)}>
             Floor {i + 1}
@@ -185,7 +186,7 @@ export function Designer() {
             {[8, 9, 10].map((h) => <option key={h} value={h}>{h} ft</option>)}
           </select>
         </label>
-      </div>
+      </div>}
 
       <main className="stage">
         {view === '2d' ? (
@@ -196,11 +197,30 @@ export function Designer() {
           </Suspense>
         )}
         {view === '2d' && <Inspector />}
+        {phone && view === '2d' && <FloorPill />}
       </main>
 
-      {view === '2d' && <Toolbar />}
+      {view === '2d' && !phone && <Toolbar />}
 
-      <nav className="panel-tabs">
+      {phone && (
+        <MobileBar
+          totalLabel={totalLabel}
+          costOn={panel === 'cost'}
+          onCost={() => setPanel(panel === 'cost' ? null : 'cost')}
+          onOpenDrawer={() => setPanel(null)}
+          items={[
+            ...PANELS.filter((p) => p.id !== 'cost').map((p) => ({ id: p.id, label: p.label, icon: p.icon, on: panel === p.id, open: () => setPanel(p.id) })),
+            ...(mode === 'advanced'
+              ? [
+                  { id: 'concrete', label: 'Concrete', icon: '🧱', on: panel === 'concrete', open: () => setPanel('concrete') },
+                  { id: 'bom', label: 'Materials', icon: '📋', on: false, open: () => setBomOpen(true) },
+                ]
+              : []),
+          ]}
+        />
+      )}
+
+      {!phone && <nav className="panel-tabs">
         <button className="total-pill" onClick={() => setPanel(panel === 'cost' ? null : 'cost')}>
           <span className="muted small">Estimate · subject to contractor</span>
           <b>{totalLabel}</b>
@@ -223,7 +243,7 @@ export function Designer() {
             <span className="lbl">{p.label}</span>
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {bomOpen && est.status === 'ok' && <BomModal estimate={est} settings={settings} name={design.name} onClose={() => setBomOpen(false)} />}
       {picker && <TemplatePicker firstVisit={firstVisit && !useDesign.getState().design.stories.some((s) => s.walls.length)} />}

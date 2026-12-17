@@ -11,6 +11,7 @@ import { Inspector } from './Inspector';
 import { SaveButton } from '../cloud/AccountControls';
 import { useAuth } from '../cloud/auth-store';
 import { ShareIcon } from '../ui/ShareIcon';
+import { useIsPhone, useSheetDrag } from '../ui/useSheetDrag';
 import { ConcretePanel } from './ConcretePanel';
 import { EstimatePanel, FinishesPanel, LearnPanel, RoofPanel, SharePanel } from './panels';
 import { PlanEditor } from './PlanEditor';
@@ -83,6 +84,8 @@ export function Designer() {
   const canRedo = useDesign((s) => s.future.length > 0);
   const [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth >= 900 ? 'cost' : null));
   const [menu, setMenu] = useState(false);
+  const phone = useIsPhone();
+  const sheetDrag = useSheetDrag((vh) => [vh * 0.3, vh * 0.55, vh * 0.88], 1, () => setPanel(null));
   const user = useAuth((s) => s.user);
   const isAdmin = useAuth((s) => s.isAdmin);
   const picker = useDesign((s) => s.picker);
@@ -225,11 +228,16 @@ export function Designer() {
       {bomOpen && est.status === 'ok' && <BomModal estimate={est} settings={settings} name={design.name} onClose={() => setBomOpen(false)} />}
       {picker && <TemplatePicker firstVisit={firstVisit && !useDesign.getState().design.stories.some((s) => s.walls.length)} />}
 
-      <aside className={`sheet ${panel ? 'open' : ''}`} aria-hidden={!shown}>
+      <aside
+        className={`sheet ${panel ? 'open' : ''} ${sheetDrag.dragging ? 'dragging' : ''}`}
+        aria-hidden={!shown}
+        style={phone ? { height: sheetDrag.height } : undefined}
+      >
         {shown && (
           <>
+            <div className="drag-handle" {...sheetDrag.handleProps} aria-label="Drag to resize" role="separator"><span /></div>
             <button className="sheet-close" onClick={() => setPanel(null)} aria-label="Close panel">×</button>
-            {panelBody(shown)}
+            <div className="sheet-body">{panelBody(shown)}</div>
           </>
         )}
       </aside>

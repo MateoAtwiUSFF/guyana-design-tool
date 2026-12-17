@@ -1,4 +1,5 @@
 // Edit the selected wall, opening, room or furniture.
+import { useIsPhone, useSheetDrag } from '../ui/useSheetDrag';
 import { FURNITURE, ROOM_TYPES, furnitureSize } from '../model/catalog';
 import { uid } from '../model/factory';
 import { concreteOf, footingsUnderColumns, turndownsAlongEdges, wallTop } from '../model/concrete-edit';
@@ -48,6 +49,8 @@ export function Inspector() {
   const settings = useSettings((s) => s.settings);
   const { selection, storyIndex, change, select } = state;
   const story = currentStory(state);
+  const phone = useIsPhone();
+  const drag = useSheetDrag((vh) => [58, vh * 0.3, vh * 0.6], 1);
   if (!selection) return null;
 
   const del = () => {
@@ -354,10 +357,16 @@ export function Inspector() {
   }
 
   return (
-    <div className="inspector card">
+    <div
+      className={`inspector card ${drag.dragging ? 'dragging' : ''} ${phone && drag.collapsed ? 'collapsed' : ''}`}
+      style={phone ? { maxHeight: `min(${Math.round(drag.height)}px, calc(100% - 20px))` } : undefined}
+    >
+      <div className="drag-handle" {...drag.handleProps} aria-label="Drag to resize" role="separator"><span /></div>
       <button className="close" onClick={() => select(null)} aria-label="Close">×</button>
-      {body}
-      <button className="btn danger" onClick={del}>Delete</button>
+      <div className="inspector-body">
+        {body}
+        <button className="btn danger" onClick={del}>Delete</button>
+      </div>
     </div>
   );
 }

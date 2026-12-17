@@ -150,20 +150,29 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .ptab-cost { display: none; } /* "Cost" lives in the total pill */
 
 .sheet {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; max-height: 72dvh; overflow-y: auto;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: 55dvh; max-height: 94dvh;
+  display: flex; flex-direction: column; overflow: hidden;
   background: var(--surface); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,0.18);
-  transform: translateY(105%); transition: transform 0.25s ease; padding-bottom: env(safe-area-inset-bottom);
+  transform: translateY(105%); transition: transform 0.25s ease, height 0.2s ease; padding-bottom: env(safe-area-inset-bottom);
 }
 .sheet.open { transform: none; }
-.sheet-close { position: sticky; top: 8px; float: right; margin: 8px 8px 0 0; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--bg); font-size: 1.3rem; z-index: 1; }
+.sheet.dragging, .inspector.dragging { transition: none; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.sheet-close { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--bg); font-size: 1.3rem; z-index: 2; }
+/* Grab bar: drag the sheet up or down, tap to step its height. Phones only. */
+.drag-handle { flex: none; height: 22px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; user-select: none; }
+.drag-handle span { width: 42px; height: 5px; border-radius: 3px; background: #c9d1d9; }
+.drag-handle:active span { background: #9aa6b2; }
 .panel { padding: 14px 16px 24px; }
 .panel h2 { margin: 4px 0 12px; font-size: 1.2rem; }
 .panel h3 { margin: 18px 0 8px; font-size: 0.95rem; }
 
 /* ── inspector ───────────────────────────────────────── */
-.inspector { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 14px; z-index: 6; max-width: 420px; }
+.inspector { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 0 14px 14px; z-index: 6; max-width: 420px; max-height: calc(100% - 20px); display: flex; flex-direction: column; overflow: hidden; transition: max-height 0.2s ease; }
+.inspector-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.inspector.collapsed .inspector-body { overflow: hidden; }
 .inspector h3 { margin: 0 0 10px; font-size: 1rem; padding-right: 30px; }
-.inspector .close { position: absolute; right: 8px; top: 6px; border: 0; background: none; font-size: 1.4rem; }
+.inspector .close { position: absolute; right: 8px; top: 6px; z-index: 1; border: 0; background: none; font-size: 1.4rem; }
 .inspector .btn.danger { margin-top: 10px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
@@ -342,7 +351,9 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
     grid-area: sheet; position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none;
     border-left: 1px solid var(--line); transition: none;
   }
-  .sheet-close { display: none; }
+  .sheet-close, .drag-handle { display: none; }
+  .sheet { display: flex; height: auto; min-height: 0; }
+  .inspector { padding-top: 14px; max-height: calc(100% - 32px); }
   .toolbar { justify-content: center; }
   .inspector { left: auto; right: 64px; bottom: 16px; width: 360px; }
   .admin-grid { grid-template-columns: 1fr 380px; align-items: start; }

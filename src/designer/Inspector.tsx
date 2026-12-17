@@ -1,6 +1,7 @@
 // Edit the selected wall, opening, room or furniture.
 import { FURNITURE, ROOM_TYPES, furnitureSize } from '../model/catalog';
 import { uid } from '../model/factory';
+import { TREAD_MAX_FT, TREAD_MIN_FT, stairGeometry, treadOf } from '../model/levels';
 import { wallLength } from '../model/geometry';
 import type { Dir, DoorStyle, Porch, Room, RoomType, Stair, WindowStyle } from '../model/types';
 import { CATEGORY_LABELS, type CatalogCategory } from '../estimator/catalog';
@@ -181,11 +182,18 @@ export function Inspector() {
     if (!st) return null;
     const upd = (fn: (t: Stair) => void) => change((d) => fn(d.stairs!.find((x) => x.id === st.id)!));
     const n = state.design.stories.length;
+    const geo = stairGeometry(state.design, st);
+    const treadIn = Math.round(treadOf(st) * 12 * 10) / 10;
     body = (
       <>
-        <h3>Stair</h3>
+        <h3>Stair · {geo.risers} steps</h3>
         <div className="fields">
-          <Num label="Width ft" value={st.widthFt} step={0.5} onChange={(v) => upd((t) => { t.widthFt = Math.max(2.5, v); })} />
+          <Num label="Width ft" value={st.widthFt} step={0.25} min={2.5} onChange={(v) => upd((t) => { t.widthFt = Math.min(12, Math.max(2.5, v)); })} />
+          <Num label="Length ft" value={+geo.run.toFixed(2)} step={0.5} min={1} onChange={(v) => upd((t) => {
+            // Length comes from the tread depth: the number of steps is set by the height.
+            const steps = geo.flights[0]!.risers;
+            t.treadFt = Math.min(TREAD_MAX_FT, Math.max(TREAD_MIN_FT, v / steps));
+          })} />
           <label className="field">
             <span>Goes from</span>
             <select
@@ -202,6 +210,7 @@ export function Inspector() {
             </select>
           </label>
         </div>
+        <p className="muted small">Each step: {treadIn}" deep, {Math.round(geo.rise * 12 * 10) / 10}" high. Steps of 10–11" are comfortable; the number of steps follows the floor height.</p>
         <div className="seg small">
           {([['n', 'Down ↑'], ['e', 'Down →'], ['s', 'Down ↓'], ['w', 'Down ←']] as [Dir, string][]).map(([d, l]) => (
             <button key={d} className={st.dir === d ? 'on' : ''} onClick={() => upd((t) => { t.dir = d; })}>{l}</button>

@@ -166,6 +166,8 @@ export interface Stair {
   shape?: 'straight' | 'u';
   /** U-shaped: which side the lower flight is on, facing down the stair. */
   turn?: 'left' | 'right';
+  /** Tread depth, feet (default 10 in). Sets how long the stair is. */
+  treadFt?: number;
 }
 
 /** A carport: a roof on steel posts at ground level. */

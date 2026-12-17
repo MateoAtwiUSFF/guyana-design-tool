@@ -39,12 +39,45 @@ const PANELS: { id: PanelId; label: string; icon: React.ReactNode }[] = [
   { id: 'share', label: 'Share', icon: <ShareIcon size={16} /> },
 ];
 
+/** View: 2D plan or 3D model, and the steel framing view. */
+function ViewMenu() {
+  const view = useDesign((s) => s.view);
+  const framing = useDesign((s) => s.framing);
+  const [open, setOpen] = useState(false);
+  const { setView, setFraming } = useDesign.getState();
+  return (
+    <div className="view-menu">
+      <button className="view-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="true" title="Change the view">
+        <span className="view-now">{view === '2d' ? '2D' : framing ? 'Frame' : '3D'}</span>
+        <span className="view-word">View</span> ▾
+      </button>
+      {open && (
+        <>
+          <div className="view-scrim" onClick={() => setOpen(false)} />
+          <div className="view-pop card" role="menu">
+            <button role="menuitemradio" aria-checked={view === '2d'} className={view === '2d' ? 'on' : ''} onClick={() => { setView('2d'); setOpen(false); }}>
+              <b>2D</b> <span>Floor plan to draw on</span>
+            </button>
+            <button role="menuitemradio" aria-checked={view === '3d'} className={view === '3d' ? 'on' : ''} onClick={() => { setView('3d'); setOpen(false); }}>
+              <b>3D</b> <span>The finished house</span>
+            </button>
+            <label className="view-check">
+              <input type="checkbox" checked={framing} onChange={(e) => { setFraming(e.target.checked); if (e.target.checked) setView('3d'); setOpen(false); }} />
+              <span><b>Framing view</b><br /><small>An approximation of the steel frame: studs, tracks, joists and trusses</small></span>
+            </label>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Designer() {
   const settings = useSettings((s) => s.settings);
   const design = useDesign((s) => s.design);
   const view = useDesign((s) => s.view);
   const storyIndex = useDesign((s) => s.storyIndex);
-  const { setView, setStory, addStory, removeStory, undo, redo, change } = useDesign.getState();
+  const { setStory, addStory, removeStory, undo, redo, change } = useDesign.getState();
   const canUndo = useDesign((s) => s.past.length > 0);
   const canRedo = useDesign((s) => s.future.length > 0);
   const [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth >= 900 ? 'cost' : null));
@@ -91,10 +124,7 @@ export function Designer() {
           </button>
           <button onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo">↶</button>
           <button onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo">↷</button>
-          <div className="seg view-toggle">
-            <button className={view === '2d' ? 'on' : ''} onClick={() => setView('2d')}>2D</button>
-            <button className={view === '3d' ? 'on' : ''} onClick={() => setView('3d')}>3D</button>
-          </div>
+          <ViewMenu />
           {isDesktop && (
             <div className="seg view-toggle mode-toggle" title="Advanced mode: choose every material and get the full materials list">
               <button className={chosenMode === 'simple' ? 'on' : ''} onClick={() => useDesign.getState().setMode('simple')}>Simple</button>

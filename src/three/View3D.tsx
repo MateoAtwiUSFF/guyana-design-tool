@@ -7,6 +7,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { boundsOf } from '../model/geometry';
 import type { Design } from '../model/types';
+import { useDesign } from '../state/design-store';
 import { House3D, storyElevation } from './House3D';
 import { pickVideoFormat, recordCanvas } from './record';
 
@@ -36,6 +37,7 @@ const centerOf = (design: Design) => {
 export function View3D({ design, bare }: Props) {
   const [cutaway, setCutaway] = useState<number | null>(null);
   const [showRoof, setShowRoof] = useState(true);
+  const framing = useDesign((s) => s.framing);
   const [recording, setRecording] = useState<null | { progress: number }>(null);
   const [videoUrl, setVideoUrl] = useState<{ url: string; ext: string } | null>(null);
   const [vertical, setVertical] = useState(true);
@@ -100,7 +102,7 @@ export function View3D({ design, bare }: Props) {
             <meshStandardMaterial color="#7fa65a" roughness={1} />
           </mesh>
           <ContactShadows position={[c.x, 0.01, c.z]} scale={r * 2} blur={2.4} opacity={0.45} far={30} />
-          <House3D design={design} cutaway={cutaway} showRoof={showRoof} />
+          <House3D design={design} cutaway={cutaway} showRoof={showRoof} framing={framing && !bare} />
           <Controls target={c} flyT={flyT} radius={r} height={h} duration={duration} />
         </Canvas>
       </div>

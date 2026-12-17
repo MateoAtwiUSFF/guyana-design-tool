@@ -30,6 +30,11 @@ export const DIR_VEC: Record<Dir, { x: number; y: number }> = {
   w: { x: -1, y: 0 },
 };
 
+/** Shallowest and deepest tread the stair length can be set to, feet. */
+export const TREAD_MIN_FT = 9 / 12;
+export const TREAD_MAX_FT = 18 / 12;
+export const treadOf = (s: Pick<Stair, 'treadFt'>) => Math.min(TREAD_MAX_FT, Math.max(TREAD_MIN_FT, s.treadFt ?? TREAD_FT));
+
 export interface Flight {
   /** Centre of the flight's top edge on the plan. */
   start: { x: number; y: number };
@@ -53,6 +58,7 @@ export const stairGeometry = (design: Pick<Design, 'foundation' | 'wallHeightFt'
   const rise = (top - bottom) / risers;
   const n = DIR_VEC[s.dir];
   const w = s.widthFt;
+  const tread = treadOf(s);
   const flights: Flight[] = [];
   let landing: { x: number; y: number; w: number; h: number; level: number } | null = null;
   const pts: { x: number; y: number }[] = [];
@@ -62,7 +68,7 @@ export const stairGeometry = (design: Pick<Design, 'foundation' | 'wallHeightFt'
   };
   if (s.shape === 'u' && risers >= 4) {
     const upper = Math.ceil(risers / 2), lower = risers - upper;
-    const runU = upper * TREAD_FT, runL = lower * TREAD_FT;
+    const runU = upper * tread, runL = lower * tread;
     const reach = Math.max(runU, runL);
     const side = s.turn === 'left' ? -1 : 1;
     const gap = 0.25;
@@ -79,7 +85,7 @@ export const stairGeometry = (design: Pick<Design, 'foundation' | 'wallHeightFt'
     const lx = Math.min(...lp.map((p) => p.x)), ly = Math.min(...lp.map((p) => p.y));
     landing = { x: lx, y: ly, w: Math.max(...lp.map((p) => p.x)) - lx, h: Math.max(...lp.map((p) => p.y)) - ly, level };
   } else {
-    const run = risers * TREAD_FT;
+    const run = risers * tread;
     flights.push({ start: { x: s.x, y: s.y }, dir: n, risers, topLevel: top, run, width: w });
     box({ x: s.x, y: s.y }, run);
   }

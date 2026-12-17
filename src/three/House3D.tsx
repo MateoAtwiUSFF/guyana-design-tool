@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { ROOM_TYPES, furnitureSize } from '../model/catalog';
 import { furnitureSolids } from '../model/furniture-3d';
+import { Framing3D } from './Framing3D';
 import { DEFAULT_COVER } from '../model/factory';
 import { type ExposedRect, exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, roomPolygon, shedHighSide, storyBounds, wallLength } from '../model/geometry';
 import type { Design, Furniture, Opening, Pt, Room, Story, Wall } from '../model/types';
@@ -21,10 +22,12 @@ interface Props {
   design: Design;
   /** Stories above this index are hidden (to look inside). null = show all. */
   cutaway: number | null;
+  /** Show the steel frame instead of walls, roof and furniture. */
+  framing?: boolean;
   showRoof: boolean;
 }
 
-export function House3D({ design: raw, cutaway, showRoof }: Props) {
+export function House3D({ design: raw, cutaway, showRoof, framing = false }: Props) {
   // Floors with nothing drawn on them are ignored, as in the estimate.
   const design = useMemo(() => ({ ...raw, stories: raw.stories.filter((s) => s.walls.length) }), [raw]);
   const n = design.stories.length;
@@ -35,30 +38,31 @@ export function House3D({ design: raw, cutaway, showRoof }: Props) {
     <group>
       {design.foundation === 'raised' && <Piers design={design} />}
       {design.stories.slice(0, visible).map((s, i) => (
-        <StoryMeshes key={s.id} design={design} story={s} index={i} />
+        <StoryMeshes key={s.id} design={design} story={s} index={i} framing={framing} />
       ))}
-      {showRoof &&
+      {framing && <Framing3D design={design} />}
+      {showRoof && !framing &&
         design.stories.slice(0, Math.min(visible, n - 1)).map((s, i) => (
           // A lower floor's own roof or deck shows unless we are looking inside that floor.
           (cutaway == null || i < cutaway) && <LowerCoverMeshes key={s.id} design={design} story={s} upper={design.stories[i + 1]!} index={i} />
         ))}
       <Extras3D design={design} visibleStories={visible} />
-      {showRoof && cutaway == null && top && <Roof design={design} story={top} topY={topY} />}
+      {showRoof && !framing && cutaway == null && top && <Roof design={design} story={top} topY={topY} />}
     </group>
   );
 }
 
-function StoryMeshes({ design, story, index }: { design: Design; story: Story; index: number }) {
+function StoryMeshes({ design, story, index, framing }: { design: Design; story: Story; index: number; framing: boolean }) {
   const y0 = storyElevation(design, index);
   const poly = useMemo(() => footprintPolygon(story), [story]);
   return (
     <group>
-      <Floor story={story} y={y0} holes={stairHoles(design, index)} />
-      {story.rooms.map((r) => <RoomFloor key={r.id} room={r} y={y0 + 0.02} />)}
-      {story.walls.map((w) => (
+      {(!framing || (index === 0 && design.foundation === 'slab')) && <Floor story={story} y={y0} holes={stairHoles(design, index)} />}
+      {!framing && story.rooms.map((r) => <RoomFloor key={r.id} room={r} y={y0 + 0.02} />)}
+      {!framing && story.walls.map((w) => (
         <WallMesh key={w.id} design={design} wall={w} openings={story.openings.filter((o) => o.wallId === w.id)} y0={y0} rim={index > 0} poly={poly} />
       ))}
-      {story.furniture.map((f) => <FurnitureMesh key={f.id} f={f} y0={y0} />)}
+      {!framing && story.furniture.map((f) => <FurnitureMesh key={f.id} f={f} y0={y0} />)}
     </group>
   );
 }

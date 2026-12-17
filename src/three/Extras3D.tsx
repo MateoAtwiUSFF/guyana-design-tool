@@ -1,7 +1,7 @@
 // Galleries/porches, stairs, carports and the columns under overhanging floors.
 import { useMemo } from 'react';
 import { columnPositions, exposedRects, porchSides } from '../model/geometry';
-import { SLAB_FT, TREAD_FT, isOutsideStair, stairGeometry, storyElevation } from '../model/levels';
+import { SLAB_FT, isOutsideStair, treadOf, stairGeometry, storyElevation } from '../model/levels';
 import type { Design, Porch, Stair, Story } from '../model/types';
 import { RoofSlab } from './RoofSlab';
 import { type RectSide, pitchedRoof, shedRoof } from './roof-geometry';
@@ -202,7 +202,7 @@ function StairMesh({ design, stair }: { design: Design; stair: Stair }) {
   const outside = isOutsideStair(stair);
   const color = outside ? '#d9d4cc' : '#cdbda6';
   const rail = design.finishes.trimColor;
-  const T = TREAD_FT;
+  const T = treadOf(stair);
   return (
     <group>
       {g.flights.map((f, fi) => {

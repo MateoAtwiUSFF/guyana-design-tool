@@ -499,3 +499,18 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
   .total-pill { flex: none; width: 150px; }
   .ptab { flex: none; }
 }
+
+/* ── View menu (2D / 3D / framing) ─────────────────────── */
+.view-menu { position: relative; }
+.top-actions .view-btn { display: inline-flex; align-items: center; gap: 6px; width: auto; height: 34px; padding: 0 10px 0 4px; border-radius: 10px; background: rgba(255,255,255,0.12); color: #fff; font-weight: 600; }
+.view-btn .view-now { background: #fff; color: var(--brand); border-radius: 7px; padding: 3px 8px; font-weight: 700; font-size: 0.85rem; }
+.view-scrim { position: fixed; inset: 0; z-index: 29; }
+.view-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 260px; padding: 6px; display: flex; flex-direction: column; gap: 2px; color: var(--ink); }
+.view-pop > button { display: flex; align-items: baseline; gap: 10px; text-align: left; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); width: 100%; height: auto; }
+.view-pop > button span { color: var(--muted); font-size: 0.85rem; }
+.view-pop > button.on { background: var(--bg); box-shadow: inset 3px 0 0 var(--accent); }
+.view-pop > button:hover { background: var(--bg); }
+.view-check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-top: 1px solid var(--line); margin-top: 4px; cursor: pointer; }
+.view-check input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--brand); }
+.view-check small { color: var(--muted); }
+@media (max-width: 899px) { .view-btn .view-word { display: none; } }

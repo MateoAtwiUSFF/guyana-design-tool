@@ -40,6 +40,9 @@ interface DesignState {
   tool: Tool;
   selection: Selection;
   view: ViewMode;
+  /** 3D: show the steel frame instead of the finished house. */
+  framing: boolean;
+  setFraming: (on: boolean) => void;
   /** The start screen with the ready-made designs. */
   picker: boolean;
   /** The user's chosen mode (desktop). Phones always use simple mode. */
@@ -157,6 +160,8 @@ export const useDesign = create<DesignState>((set, get) => ({
   tool: { kind: 'select' },
   selection: null,
   view: '2d',
+  framing: false,
+  setFraming: (framing) => set({ framing }),
   past: [],
   future: [],
   change: (fn) => {

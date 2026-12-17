@@ -1,5 +1,6 @@
 // Edit the selected wall, opening, room or furniture.
-import { ROOM_TYPES } from '../model/catalog';
+import { FURNITURE, ROOM_TYPES, furnitureSize } from '../model/catalog';
+import { uid } from '../model/factory';
 import { wallLength } from '../model/geometry';
 import type { Dir, DoorStyle, Porch, Room, RoomType, Stair, WindowStyle } from '../model/types';
 import { CATEGORY_LABELS, type CatalogCategory } from '../estimator/catalog';
@@ -231,10 +232,25 @@ export function Inspector() {
   } else {
     const f = story.furniture.find((x) => x.id === selection.id);
     if (!f) return null;
+    const updF = (fn: (t: NonNullable<typeof f>) => void) => edit((s) => fn(s.furniture.find((x) => x.id === f.id)!));
     body = (
       <>
-        <h3>Furniture</h3>
-        <button className="btn" onClick={() => edit((s) => { const t = s.furniture.find((x) => x.id === f.id)!; t.rotation = (t.rotation + 90) % 360; })}>Rotate 90°</button>
+        <h3>{FURNITURE[f.kind].label}</h3>
+        <div className="row-btns">
+          <button className="btn" onClick={() => updF((t) => { t.rotation = (t.rotation + 90) % 360; })}>Rotate 90°</button>
+          <button className="btn" onClick={() => {
+            const id = uid('f');
+            const sz = furnitureSize(f);
+            edit((s) => { s.furniture.push({ ...f, id, x: f.x + Math.min(sz.w, sz.d) / 2 + 1, y: f.y + Math.min(sz.w, sz.d) / 2 + 1 }); });
+            select({ kind: 'furniture', id });
+          }}>Duplicate</button>
+        </div>
+        <div className="fields">
+          <Num label="Width ft" value={furnitureSize(f).w} step={0.25} min={0.5} onChange={(v) => updF((t) => { t.w = Math.max(0.5, v); })} />
+          <Num label="Depth ft" value={furnitureSize(f).d} step={0.25} min={0.5} onChange={(v) => updF((t) => { t.d = Math.max(0.5, v); })} />
+        </div>
+        {(f.w != null || f.d != null) && <button className="btn" onClick={() => updF((t) => { delete t.w; delete t.d; })}>Standard size</button>}
+        <p className="muted small">Drag it near a wall and it turns to back onto the wall. Furniture is for planning the space; it is not in the price.</p>
       </>
     );
   }

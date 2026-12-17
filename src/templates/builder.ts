@@ -1,3 +1,4 @@
+import { stairGeometry } from '../model/levels';
 // A compact way to describe a house plan, used by the starting designs.
 // Plans are in feet with the FRONT of the house at the bottom of the plan
 // (largest y), which is the side the 3D camera looks at first.
@@ -75,6 +76,15 @@ const doorZones = (st: Story): Box[] =>
     return [{ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }];
   });
 
+/** Stairs that start or land on this floor, so furniture keeps off them. */
+const stairZones = (spec: DesignSpec, si: number): Box[] =>
+  (spec.stairs ?? [])
+    .filter((s) => (s.from < 0 ? si === 0 : s.from === si || s.from + 1 === si))
+    .map((s) => {
+      const r = stairGeometry({ foundation: spec.foundation, wallHeightFt: DEFAULT_SETTINGS.framing.defaultWallHeightFt }, { ...s, id: '' }).rect;
+      return { x0: r.x - 0.5, y0: r.y - 0.5, x1: r.x + r.w + 0.5, y1: r.y + r.h + 0.5 };
+    });
+
 const stage = (r: Room, blocked: Box[], walls: Wall[]): Furniture[] => {
   const out: Furniture[] = [];
   const inRoom = (b: Box) => b.x0 >= r.x + 0.15 && b.y0 >= r.y + 0.15 && b.x1 <= r.x + r.w - 0.15 && b.y1 <= r.y + r.h - 0.15;
@@ -111,9 +121,9 @@ const stage = (r: Room, blocked: Box[], walls: Wall[]): Furniture[] => {
     const res: [number, number, number][] = [];
     for (const t of [0.5, 0.2, 0.8]) {
       if (wallAt(x + w * t, y)) res.push([x + w * t, y + m, 0]);
-      if (wallAt(x + w * t, y + h)) res.push([x + w * t, y + h - m, 0]);
+      if (wallAt(x + w * t, y + h)) res.push([x + w * t, y + h - m, 180]);
       if (wallAt(x, y + h * t)) res.push([x + m, y + h * t, 90]);
-      if (wallAt(x + w, y + h * t)) res.push([x + w - m, y + h * t, 90]);
+      if (wallAt(x + w, y + h * t)) res.push([x + w - m, y + h * t, 270]);
     }
     return res;
   };
@@ -124,12 +134,13 @@ const stage = (r: Room, blocked: Box[], walls: Wall[]): Furniture[] => {
     const gap = a.w / 2 + f.w / 2 + 0.1;
     const shift = (a.d - f.d) / 2; // keep the backs against the same wall
     const res: [number, number, number][] = [];
-    if (anchor.rotation % 180 === 0) {
+    const rot = anchor.rotation;
+    if (rot % 180 === 0) {
       const back = anchor.y < cy ? -shift : shift;
-      res.push([anchor.x + gap, anchor.y + back, 0], [anchor.x - gap, anchor.y + back, 0]);
+      res.push([anchor.x + gap, anchor.y + back, rot], [anchor.x - gap, anchor.y + back, rot]);
     } else {
       const back = anchor.x < cx ? -shift : shift;
-      res.push([anchor.x + back, anchor.y + gap, 90], [anchor.x + back, anchor.y - gap, 90]);
+      res.push([anchor.x + back, anchor.y + gap, rot], [anchor.x + back, anchor.y - gap, rot]);
     }
     return res;
   };
@@ -155,7 +166,8 @@ const stage = (r: Room, blocked: Box[], walls: Wall[]): Furniture[] => {
           const along = cur + f.w / 2;
           cur += f.w + 0.1;
           const across = edge + inward * (f.d / 2 + 0.2);
-          return (horiz ? [along, across, 0] : [across, along, 90]) as [number, number, number];
+          const rot = side === 'top' ? 0 : side === 'bottom' ? 180 : side === 'left' ? 90 : 270;
+          return (horiz ? [along, across, rot] : [across, along, rot]) as [number, number, number];
         });
         const boxes = spots.map(([px, py, rot], i) => boxOf(kinds[i]!, px, py, rot));
         if (!boxes.every((b) => inRoom(b) && !blocked.some((z) => overlaps(z, b)))) continue;
@@ -169,19 +181,23 @@ const stage = (r: Room, blocked: Box[], walls: Wall[]): Furniture[] => {
   const corners = (kind: FurnitureKind): [number, number, number][] => {
     const f = FURNITURE[kind];
     const a = f.w / 2 + 0.2, b = f.d / 2 + 0.2;
-    return [[x + a, y + b, 0], [x + w - a, y + b, 0], [x + a, y + h - b, 0], [x + w - a, y + h - b, 0]];
+    return [[x + a, y + b, 0], [x + w - a, y + b, 0], [x + a, y + h - b, 180], [x + w - a, y + h - b, 180]];
   };
   switch (r.type) {
-    case 'bedroom':
+    case 'bedroom': {
       place('bed', alongWalls('bed'));
+      const bed = out.find((f) => f.kind === 'bed');
+      if (bed && Math.min(w, h) >= 10) for (const n of beside(bed, 'nightstand')) place('nightstand', [n]);
       if (w >= 10 && h >= 10) place('wardrobe', corners('wardrobe'));
       break;
+    }
     case 'bathroom':
       place('toilet', corners('toilet'));
       if (w >= 4 && h >= 5) place('shower', corners('shower'));
       place('sink', corners('sink'));
       break;
     case 'kitchen': {
+      if (placeRun(['fridge', 'counter', 'kitchenSink', 'stove'])) break;
       if (placeRun(['fridge', 'counter', 'stove'])) break;
       if (placeRun(['fridge', 'counter'])) { place('stove', alongWalls('stove')); break; }
       place('counter', alongWalls('counter'));
@@ -190,18 +206,28 @@ const stage = (r: Room, blocked: Box[], walls: Wall[]): Furniture[] => {
       place('fridge', [...beside(counter, 'fridge'), ...corners('fridge')]);
       break;
     }
-    case 'living':
+    case 'living': {
       place('sofa', alongWalls('sofa'));
+      const sofa = out.find((f) => f.kind === 'sofa');
+      if (sofa) {
+        // Coffee table in front of the sofa, turned the same way.
+        const a = (-sofa.rotation * Math.PI) / 180, gap = FURNITURE.sofa.d / 2 + 1.5 + FURNITURE.coffeeTable.d / 2;
+        place('coffeeTable', [[sofa.x - Math.sin(a) * gap, sofa.y + Math.cos(a) * gap, sofa.rotation]]);
+      }
       break;
+    }
     case 'dining':
-      place('table', [[cx, cy, 0], [cx, cy, 90]]);
+      if (!place('dining6', [[cx, cy, 0], [cx, cy, 90]]) && !place('dining4', [[cx, cy, 0]])) place('table', [[cx, cy, 0], [cx, cy, 90]]);
+      break;
+    case 'laundry':
+      if (!placeRun(['washer', 'dryer', 'laundryTub'])) placeRun(['washer', 'dryer']);
       break;
   }
   return out;
 };
 
 export const buildDesign = (spec: DesignSpec, id: string): Design => {
-  const stories: Story[] = spec.stories.map((ss) => {
+  const stories: Story[] = spec.stories.map((ss, si) => {
     const st = emptyStory();
     const [bx, by, bw, bh] = ss.box;
     const outline = rectWalls(bx, by, bw, bh);
@@ -221,7 +247,7 @@ export const buildDesign = (spec: DesignSpec, id: string): Design => {
     st.openings = [...(ss.windows ?? []).map((o) => opening(o, 'window')), ...(ss.doors ?? []).map((o) => opening(o, 'door'))];
     st.rooms = ss.rooms.map(([name, type, x, y, w, h]) => ({ id: uid('room'), name, type, x, y, w, h }));
     st.furniture = [
-      ...((blocked) => st.rooms.filter((r) => !(ss.noStage ?? []).includes(r.name)).flatMap((r) => stage(r, blocked, st.walls)))(doorZones(st)),
+      ...((blocked) => st.rooms.filter((r) => !(ss.noStage ?? []).includes(r.name)).flatMap((r) => stage(r, blocked, st.walls)))([...doorZones(st), ...stairZones(spec, si)]),
       ...(ss.furniture ?? []).map(([kind, x, y, rot]) => ({ id: uid('f'), kind, x, y, rotation: rot ?? 0 })),
     ];
     if (ss.porches) st.porches = ss.porches.map((p) => ({ ...p, id: uid('porch') }));

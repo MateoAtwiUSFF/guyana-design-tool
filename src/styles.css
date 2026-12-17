@@ -471,3 +471,15 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .lot.auto .lot-line { stroke: #7fa88a; }
 .lot-dim { fill: #2f6a40; font-weight: 600; }
 .lot.auto .lot-dim { fill: #6f9a7b; }
+
+/* ── furnish menu ─────────────────────────────────────── */
+.furn-menu { flex-direction: column; flex-wrap: nowrap; gap: 8px; max-height: min(60vh, 420px); }
+.furn-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.furn-tabs::-webkit-scrollbar { display: none; }
+.furn-tab { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 0.85rem; }
+.furn-tab.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.furn-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; overflow-y: auto; min-height: 0; }
+.furn-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 0.74rem; line-height: 1.15; text-align: center; }
+.furn-item:hover { border-color: var(--brand); }
+.furn-item.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.furn-ico { width: 40px; height: 40px; }

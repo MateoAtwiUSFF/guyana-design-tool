@@ -72,24 +72,32 @@ export interface Room {
 }
 
 export type FurnitureKind =
-  | 'bed'
-  | 'sofa'
-  | 'table'
-  | 'toilet'
-  | 'shower'
-  | 'sink'
-  | 'counter'
-  | 'stove'
-  | 'fridge'
-  | 'wardrobe';
+  // Kitchen
+  | 'counter' | 'kitchenSink' | 'stove' | 'fridge' | 'island' | 'upperCabinet' | 'pantry' | 'dishwasher' | 'microwave'
+  // Bathroom
+  | 'toilet' | 'sink' | 'vanity' | 'doubleVanity' | 'shower' | 'bathtub' | 'waterHeater'
+  // Bedroom
+  | 'bed' | 'kingBed' | 'doubleBed' | 'singleBed' | 'bunkBed' | 'crib' | 'nightstand' | 'dresser' | 'wardrobe' | 'desk' | 'chair'
+  // Living
+  | 'sofa' | 'loveseat' | 'cornerSofa' | 'armchair' | 'coffeeTable' | 'tvUnit' | 'bookshelf' | 'rug' | 'plant' | 'hammock' | 'rockingChair'
+  // Dining
+  | 'table' | 'dining4' | 'dining6' | 'roundTable'
+  // Laundry
+  | 'washer' | 'dryer' | 'laundryTub';
 
 export interface Furniture {
   id: string;
   kind: FurnitureKind;
   x: number;
   y: number;
-  /** Degrees, counter-clockwise. */
+  /**
+   * Degrees, counter-clockwise. At 0 the back of the piece (bed head,
+   * toilet cistern, sofa back) faces the top of the plan.
+   */
   rotation: number;
+  /** Size if changed from the catalogue, feet. */
+  w?: number;
+  d?: number;
 }
 
 /**

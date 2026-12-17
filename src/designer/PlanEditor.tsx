@@ -2,13 +2,14 @@
 // finger or mouse. One finger draws or moves; two fingers pan and zoom.
 import { doorSymbol, swingArcPath } from '../model/door-symbol';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FURNITURE, OPENING_DEFAULTS, ROOM_TYPES } from '../model/catalog';
+import { FURNITURE, OPENING_DEFAULTS, ROOM_TYPES, furnitureSize, planToFurniture } from '../model/catalog';
+import { furnitureSymbol, tintOf, type Part } from '../model/furniture-symbol';
 import { uid } from '../model/factory';
 import { dist, pointAlong, pointInPolygon, roomArea, roomCenter, roomPolygon, samePt, storyBounds, wallLength } from '../model/geometry';
 import { stairGeometry } from '../model/levels';
 import { snapPoint } from './snapping';
 import { boundaryEdges, isAutoSite, siteBoundary } from '../model/site';
-import type { Design, Pt, Stair, Story, Wall } from '../model/types';
+import type { Design, Furniture, Pt, Stair, Story, Wall } from '../model/types';
 import { currentStory, useDesign, useEditMode } from '../state/design-store';
 
 const fmtLen = (ft: number) => {
@@ -182,9 +183,11 @@ export function PlanEditor() {
       const w = story.walls.find((x) => x.id === o.wallId);
       if (w && dist(pointAlong(w, o.offsetFt), p) < Math.max(tol, o.widthFt / 2)) return { kind: 'opening' as const, id: o.id };
     }
-    for (const f of [...story.furniture].reverse()) {
-      const c = FURNITURE[f.kind];
-      if (Math.abs(p.x - f.x) < c.w / 2 && Math.abs(p.y - f.y) < c.d / 2) return { kind: 'furniture' as const, id: f.id };
+    // Rugs last, so the piece standing on a rug is picked first.
+    for (const f of [...story.furniture].reverse().sort((a, b) => Number(a.kind === 'rug') - Number(b.kind === 'rug'))) {
+      const sz = furnitureSize(f);
+      const { u, v } = planToFurniture(f, p);
+      if (Math.abs(u) < sz.w / 2 && Math.abs(v) < sz.d / 2) return { kind: 'furniture' as const, id: f.id };
     }
     for (const s of visibleStairs) {
       const r = stairGeometry(design, s).rect;
@@ -282,10 +285,10 @@ export function PlanEditor() {
         return;
       }
       case 'furniture': {
-        const p = snap(raw);
         const id = uid('f');
+        const placed = againstWall(story, { kind: tool.furniture, x: raw.x, y: raw.y, rotation: 0 }, null);
         change((d) => {
-          d.stories[storyIndex]!.furniture.push({ id, kind: tool.furniture, x: p.x, y: p.y, rotation: 0 });
+          d.stories[storyIndex]!.furniture.push({ id, kind: tool.furniture, ...placed });
         });
         select({ kind: 'furniture', id });
         return;
@@ -384,10 +387,7 @@ export function PlanEditor() {
       case 'furniture':
         replace((d) => {
           const f = d.stories[storyIndex]!.furniture.find((x) => x.id === drag.id);
-          if (f) {
-            f.x = Math.round((raw.x - drag.offset.x) * 4) / 4;
-            f.y = Math.round((raw.y - drag.offset.y) * 4) / 4;
-          }
+          if (f) Object.assign(f, againstWall(d.stories[storyIndex]!, { ...f, x: raw.x - drag.offset.x, y: raw.y - drag.offset.y }, f.rotation));
         });
         return;
       case 'area':
@@ -585,14 +585,15 @@ export function PlanEditor() {
             <WallShape key={w.id} wall={w} story={story} px={px} selected={selection?.id === w.id} selectedOpening={selection?.kind === 'opening' ? selection.id : null} />
           ))}
           {visibleStairs.map((s) => <StairPlan key={s.id} design={design} stair={s} px={px} selected={selection?.id === s.id} ghost={s.from >= 0 && s.from + 1 === storyIndex} />)}
-          {story.furniture.map((f) => {
+          {[...story.furniture].sort((a, b) => Number(b.kind === 'rug') - Number(a.kind === 'rug')).map((f) => {
             const c = FURNITURE[f.kind];
+            const sz = furnitureSize(f);
+            const on = selection?.id === f.id;
             return (
               <g key={f.id} transform={`translate(${f.x} ${f.y}) rotate(${-f.rotation})`}>
-                <rect x={-c.w / 2} y={-c.d / 2} width={c.w} height={c.d} rx={0.2} fill="#fff" stroke={selection?.id === f.id ? 'var(--accent)' : '#7b8794'} strokeWidth={(selection?.id === f.id ? 3 : 1.2) * px} />
-                {!story.rooms.some((r) => { const rc = roomCenter(r); return Math.abs(rc.x - f.x) < c.w / 2 + 1 && Math.abs(rc.y - f.y) < c.d / 2 + 1; }) && (
-                  <text y={4 * px} fontSize={10 * px} textAnchor="middle" className="furn-label">{c.label}</text>
-                )}
+                <FurnitureShape kind={f.kind} w={sz.w} d={sz.d} color={c.color} px={px} />
+                {on && <rect x={-sz.w / 2 - 2 * px} y={-sz.d / 2 - 2 * px} width={sz.w + 4 * px} height={sz.d + 4 * px} fill="none" stroke="var(--accent)" strokeWidth={2.5 * px} />}
+                {on && <text y={sz.d / 2 + 13 * px} fontSize={10 * px} textAnchor="middle" className="furn-label" transform={`rotate(${f.rotation} 0 ${sz.d / 2 + 13 * px})`}>{c.label}</text>}
               </g>
             );
           })}
@@ -852,4 +853,61 @@ function StairPlan({ design, stair, px, selected, ghost }: { design: Design; sta
       <text x={g.rect.x + g.rect.w / 2} y={g.rect.y + g.rect.h / 2} fontSize={9 * px} textAnchor="middle" className="room-sub">{ghost ? 'down' : 'up'}</text>
     </g>
   );
+}
+
+/**
+ * Where a piece lands: within 1.5 ft of a wall it turns its back to the
+ * wall and sits flush against it; elsewhere it keeps its rotation (or
+ * `keep`) on a 3-inch grid.
+ */
+export function againstWall(story: Story, f: { kind: Furniture['kind']; x: number; y: number; rotation: number; w?: number; d?: number }, keep: number | null) {
+  const sz = furnitureSize(f);
+  const grid = (n: number) => Math.round(n * 4) / 4;
+  if (FURNITURE[f.kind].group === 'dining' || f.kind === 'rug' || f.kind === 'coffeeTable' || f.kind === 'island' || f.kind === 'plant') {
+    return { x: grid(f.x), y: grid(f.y), rotation: keep ?? f.rotation };
+  }
+  let best: { d: number; x: number; y: number; rotation: number } | null = null;
+  for (const w of story.walls) {
+    const L = wallLength(w);
+    if (L < 1) continue;
+    const ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
+    const t = (f.x - w.a.x) * ux + (f.y - w.a.y) * uy;
+    if (t < 0 || t > L) continue;
+    const side = (f.x - w.a.x) * -uy + (f.y - w.a.y) * ux; // signed distance from the wall's centre line
+    const nx = -uy * Math.sign(side || 1), ny = ux * Math.sign(side || 1); // into the room
+    const half = (w.exterior ? 0.5 : 0.35) / 2;
+    // Rotation that points the piece's back (-v) at the wall: front = (nx, ny).
+    const rot = Math.round((Math.atan2(-nx, ny) * 180) / Math.PI / 90) * 90;
+    const rotation = ((-rot % 360) + 360) % 360;
+    const depthIn = half + sz.d / 2 + 0.05;
+    const gap = Math.abs(side) - depthIn;
+    if (Math.abs(gap) > 1.5) continue;
+    if (!best || Math.abs(gap) < best.d) {
+      const along = Math.min(Math.max(t, sz.w / 2), L - sz.w / 2);
+      best = { d: Math.abs(gap), x: w.a.x + ux * along + nx * depthIn, y: w.a.y + uy * along + ny * depthIn, rotation };
+    }
+  }
+  if (best) {
+    // Grid only along the wall so the back stays flush.
+    const horiz = best.rotation % 180 === 0;
+    return { x: horiz ? grid(best.x) : best.x, y: horiz ? best.y : grid(best.y), rotation: best.rotation };
+  }
+  return { x: grid(f.x), y: grid(f.y), rotation: keep ?? f.rotation };
+}
+
+function FurnitureShape({ kind, w, d, color, px }: { kind: Furniture['kind']; w: number; d: number; color: string; px: number }) {
+  const parts = useMemo(() => furnitureSymbol(kind, w, d), [kind, w, d]);
+  const tint = `rgb(${tintOf(color).join(',')})`;
+  return <>{parts.map((p, i) => <PartShape key={i} p={p} tint={tint} px={px} />)}</>;
+}
+
+function PartShape({ p, tint, px }: { p: Part; tint: string; px: number }) {
+  const fill = 'fill' in p ? (p.fill === 'paper' ? '#fff' : p.fill === 'tint' ? tint : 'none') : 'none';
+  const common = { fill, stroke: '#6b7785', strokeWidth: 1 * px, strokeDasharray: p.dash ? `${4 * px} ${3 * px}` : undefined };
+  switch (p.t) {
+    case 'rect': return <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={p.r ?? 0} {...common} />;
+    case 'ellipse': return <ellipse cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} {...common} />;
+    case 'line': return <line x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} {...common} />;
+    case 'path': return p.closed ? <polygon points={p.pts.map((q) => q.join(',')).join(' ')} {...common} /> : <polyline points={p.pts.map((q) => q.join(',')).join(' ')} {...common} />;
+  }
 }

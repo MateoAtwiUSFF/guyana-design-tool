@@ -1,10 +1,11 @@
 // The design as 3D meshes. Plan (x, y) maps to world (x, z); y is up. Feet.
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { FURNITURE, ROOM_TYPES } from '../model/catalog';
+import { ROOM_TYPES, furnitureSize } from '../model/catalog';
+import { furnitureSolids } from '../model/furniture-3d';
 import { DEFAULT_COVER } from '../model/factory';
 import { type ExposedRect, exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, roomPolygon, shedHighSide, storyBounds, wallLength } from '../model/geometry';
-import type { Design, Opening, Pt, Room, Story, Wall } from '../model/types';
+import type { Design, Furniture, Opening, Pt, Room, Story, Wall } from '../model/types';
 import { type RectSide, pitchedRoof, shedRoof } from './roof-geometry';
 import { Extras3D } from './Extras3D';
 import { OpeningFill } from './Opening3D';
@@ -57,15 +58,7 @@ function StoryMeshes({ design, story, index }: { design: Design; story: Story; i
       {story.walls.map((w) => (
         <WallMesh key={w.id} design={design} wall={w} openings={story.openings.filter((o) => o.wallId === w.id)} y0={y0} rim={index > 0} poly={poly} />
       ))}
-      {story.furniture.map((f) => {
-        const c = FURNITURE[f.kind];
-        return (
-          <mesh key={f.id} position={[f.x, y0 + c.h / 2, f.y]} rotation={[0, (f.rotation * Math.PI) / 180, 0]} castShadow receiveShadow>
-            <boxGeometry args={[c.w, c.h, c.d]} />
-            <meshStandardMaterial color={c.color} roughness={0.7} />
-          </mesh>
-        );
-      })}
+      {story.furniture.map((f) => <FurnitureMesh key={f.id} f={f} y0={y0} />)}
     </group>
   );
 }
@@ -342,4 +335,19 @@ function Piers({ design }: { design: Design }) {
       );
     }
   return <group>{out}</group>;
+}
+
+function FurnitureMesh({ f, y0 }: { f: Furniture; y0: number }) {
+  const sz = furnitureSize(f);
+  const solids = useMemo(() => furnitureSolids(f.kind, sz.w, sz.d), [f.kind, sz.w, sz.d]);
+  return (
+    <group position={[f.x, y0, f.y]} rotation={[0, (f.rotation * Math.PI) / 180, 0]}>
+      {solids.map((s, i) => (
+        <mesh key={i} position={[s.u, s.y, s.v]} scale={[s.w, s.h, s.d]} castShadow receiveShadow>
+          {s.shape === 'box' ? <boxGeometry args={[1, 1, 1]} /> : <cylinderGeometry args={[0.5, 0.5, 1, 24]} />}
+          <meshStandardMaterial color={s.color} roughness={0.7} />
+        </mesh>
+      ))}
+    </group>
+  );
 }

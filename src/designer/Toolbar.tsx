@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FURNITURE, ROOM_TYPES } from '../model/catalog';
+import { FURNITURE, FURNITURE_GROUPS, ROOM_TYPES, type FurnitureGroup } from '../model/catalog';
+import { furnitureSymbol, tintOf, type Part } from '../model/furniture-symbol';
 import type { FurnitureKind, RoomType } from '../model/types';
 import { type Tool, useDesign, useEditMode } from '../state/design-store';
 
@@ -9,12 +10,20 @@ export function Toolbar() {
   const tool = useDesign((s) => s.tool);
   const setTool = useDesign((s) => s.setTool);
   const [menu, setMenu] = useState<null | 'room' | 'furniture'>(null);
+  const [group, setGroup] = useState<FurnitureGroup>(tool.kind === 'furniture' ? FURNITURE[tool.furniture].group : 'kitchen');
   const mode = useEditMode();
 
   const btn = (t: Tool, icon: string, label: string) => (
     <button className={`tool ${same(tool, t) ? 'on' : ''}`} onClick={() => { setTool(t); setMenu(null); }} title={label}>
       <span className="ico" aria-hidden>{icon}</span>
       <span className="lbl">{label}</span>
+    </button>
+  );
+
+  const furnish = (
+    <button className={`tool ${tool.kind === 'furniture' ? 'on' : ''}`} onClick={() => setMenu(menu === 'furniture' ? null : 'furniture')} aria-expanded={menu === 'furniture'}>
+      <span className="ico" aria-hidden>🛋</span>
+      <span className="lbl">{tool.kind === 'furniture' ? FURNITURE[tool.furniture].label : 'Furnish'} ▾</span>
     </button>
   );
 
@@ -30,12 +39,20 @@ export function Toolbar() {
         </div>
       )}
       {menu === 'furniture' && (
-        <div className="tool-menu">
-          {(Object.keys(FURNITURE) as FurnitureKind[]).map((k) => (
-            <button key={k} className="chip" onClick={() => { setTool({ kind: 'furniture', furniture: k }); setMenu(null); }}>
-              {FURNITURE[k].label}
-            </button>
-          ))}
+        <div className="tool-menu furn-menu">
+          <div className="furn-tabs" role="tablist">
+            {FURNITURE_GROUPS.map((g) => (
+              <button key={g.id} role="tab" aria-selected={group === g.id} className={`furn-tab ${group === g.id ? 'on' : ''}`} onClick={() => setGroup(g.id)}>{g.label}</button>
+            ))}
+          </div>
+          <div className="furn-items">
+            {(Object.keys(FURNITURE) as FurnitureKind[]).filter((k) => FURNITURE[k].group === group).map((k) => (
+              <button key={k} className={`furn-item ${tool.kind === 'furniture' && tool.furniture === k ? 'on' : ''}`} onClick={() => { setTool({ kind: 'furniture', furniture: k }); setMenu(null); }}>
+                <FurnitureIcon kind={k} />
+                <span>{FURNITURE[k].label}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {mode === 'simple' ? (
@@ -45,6 +62,7 @@ export function Toolbar() {
         {btn({ kind: 'rect' }, '⬜', 'Box')}
         {btn({ kind: 'opening', opening: 'window' }, '🪟', 'Window')}
         {btn({ kind: 'opening', opening: 'door' }, '🚪', 'Door')}
+        {furnish}
       </div>
       ) : (
       <div className="toolbar" role="toolbar" aria-label="Drawing tools">
@@ -58,12 +76,29 @@ export function Toolbar() {
         {btn({ kind: 'stair' }, '🪜', 'Stairs')}
         {btn({ kind: 'carport' }, '🚗', 'Carport')}
         {btn({ kind: 'site' }, '📐', 'Land')}
-        <button className={`tool ${tool.kind === 'furniture' ? 'on' : ''}`} onClick={() => setMenu(menu === 'furniture' ? null : 'furniture')}>
-          <span className="ico" aria-hidden>🛋</span>
-          <span className="lbl">{tool.kind === 'furniture' ? FURNITURE[tool.furniture].label : 'Furnish'} ▾</span>
-        </button>
+{furnish}
       </div>
       )}
     </div>
+  );
+}
+
+/** The piece's plan symbol, fitted into a small square. */
+function FurnitureIcon({ kind }: { kind: FurnitureKind }) {
+  const c = FURNITURE[kind];
+  const size = Math.max(c.w, c.d) + 0.4;
+  const px = size / 40;
+  const tint = `rgb(${tintOf(c.color).join(',')})`;
+  return (
+    <svg className="furn-ico" viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`} aria-hidden>
+      {furnitureSymbol(kind, c.w, c.d).map((p: Part, i) => {
+        const fill = 'fill' in p ? (p.fill === 'paper' ? '#fff' : p.fill === 'tint' ? tint : 'none') : 'none';
+        const a = { fill, stroke: '#4b5563', strokeWidth: 1.2 * px, strokeDasharray: p.dash ? `${3 * px} ${2 * px}` : undefined };
+        if (p.t === 'rect') return <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.r ?? 0} {...a} />;
+        if (p.t === 'ellipse') return <ellipse key={i} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} {...a} />;
+        if (p.t === 'line') return <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} {...a} />;
+        return <polygon key={i} points={p.pts.map((q) => q.join(',')).join(' ')} {...a} />;
+      })}
+    </svg>
   );
 }

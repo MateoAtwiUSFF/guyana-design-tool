@@ -10,7 +10,8 @@ import type { Estimate } from '../estimator/estimate';
 import { formatGyd } from '../estimator/money';
 import type { Settings } from '../estimator/settings';
 import { roomItem, slotItem, sidingItem, roofingItem } from '../estimator/specs';
-import { FURNITURE } from '../model/catalog';
+import { FURNITURE, furnitureSize, furnitureToPlan } from '../model/catalog';
+import { furnitureSymbol, tintOf } from '../model/furniture-symbol';
 import {
   type Bounds, boundsOf, columnPositions, exposedRects, footprintPolygon, openingsOnWall, pointAlong, porchSides, roomArea, roomCenter, storyBounds, wallLength,
 } from '../model/geometry';
@@ -203,22 +204,35 @@ const floorPlanSheet = (c: Ctx, si: number, number: string, marks: Map<Opening, 
   const oy = AREA.y + (AREA.h - 40 - (ext.depth + pad * 2) * k) / 2 + pad * k;
   const P = (p: Pt): Pt => ({ x: ox + (p.x - ext.minX) * k, y: oy + (p.y - ext.minY) * k });
 
+  // Furniture and fixtures, light, under the room names.
+  doc.setDrawColor(150, 150, 150);
+  lw(c, 0.35);
+  for (const f of [...story.furniture].sort((x, y) => Number(y.kind === 'rug') - Number(x.kind === 'rug'))) {
+    const sz = furnitureSize(f);
+    const at = (u: number, v: number) => P(furnitureToPlan(f, u, v));
+    const tint = tintOf(FURNITURE[f.kind].color, 0.18);
+    for (const part of furnitureSymbol(f.kind, sz.w, sz.d)) {
+      const fill = 'fill' in part ? part.fill : undefined;
+      if (fill === 'paper') doc.setFillColor(255, 255, 255);
+      else if (fill === 'tint') doc.setFillColor(...tint);
+      const style = fill && fill !== 'none' ? 'FD' : 'S';
+      dashed(c, !!part.dash, [2, 1.5]);
+      if (part.t === 'rect') poly(c, [at(part.x, part.y), at(part.x + part.w, part.y), at(part.x + part.w, part.y + part.h), at(part.x, part.y + part.h), at(part.x, part.y)], style);
+      else if (part.t === 'ellipse') poly(c, Array.from({ length: 25 }, (_, i) => at(part.cx + part.rx * Math.cos((i / 24) * 2 * Math.PI), part.cy + part.ry * Math.sin((i / 24) * 2 * Math.PI))), style);
+      else if (part.t === 'line') { const p1 = at(part.x1, part.y1), p2 = at(part.x2, part.y2); doc.line(p1.x, p1.y, p2.x, p2.y); }
+      else poly(c, [...part.pts, ...(part.closed ? [part.pts[0]!] : [])].map(([u, v]) => at(u, v)), part.closed ? style : 'S');
+    }
+  }
+  dashed(c, false);
+  doc.setDrawColor(0, 0, 0);
+  doc.setFillColor(255, 255, 255);
+
   // Rooms: name and area.
   for (const r of story.rooms) {
     const cpt = P(roomCenter(r));
     text(c, r.name.toUpperCase(), cpt.x, cpt.y, 7.5, { align: 'center', bold: true });
     text(c, `${Math.round(roomArea(r))} sq ft`, cpt.x, cpt.y + 9, 6.5, { align: 'center' });
   }
-  // Furniture and fixtures, light.
-  doc.setDrawColor(150, 150, 150);
-  lw(c, 0.4);
-  for (const f of story.furniture) {
-    const s = FURNITURE[f.kind];
-    const a = (-f.rotation * Math.PI) / 180;
-    const corners = [[-s.w / 2, -s.d / 2], [s.w / 2, -s.d / 2], [s.w / 2, s.d / 2], [-s.w / 2, s.d / 2]].map(([u, v]) => P({ x: f.x + u! * Math.cos(a) - v! * Math.sin(a), y: f.y + u! * Math.sin(a) + v! * Math.cos(a) }));
-    poly(c, corners);
-  }
-  doc.setDrawColor(0, 0, 0);
 
   // Galleries, porches and carports: dashed outlines.
   dashed(c, true);

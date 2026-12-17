@@ -220,9 +220,17 @@ export interface Design {
   customMaterials?: CatalogItem[];
   stairs?: Stair[];
   carports?: Carport[];
+  /** The land the house sits on (advanced mode). Without it, the site plan uses an automatic boundary. */
+  site?: SiteDesign;
   /** The id of this design's saved copy in the signed-in user's account. */
   cloudId?: string;
   updatedAt: string;
+}
+
+/** The lot, drawn by the user. */
+export interface SiteDesign {
+  /** Lot corners in plan feet, in order around the lot. */
+  boundary: Pt[];
 }
 
 export type DesignSpecs = { trim: TrimTier; /** Parts of the job left out (advanced mode). */ exclude?: ScopeId[] } & Partial<Record<SpecSlot, string>>;

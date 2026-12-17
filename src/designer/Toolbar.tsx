@@ -57,6 +57,7 @@ export function Toolbar() {
         {btn({ kind: 'porch' }, '🏛', 'Gallery')}
         {btn({ kind: 'stair' }, '🪜', 'Stairs')}
         {btn({ kind: 'carport' }, '🚗', 'Carport')}
+        {btn({ kind: 'site' }, '📐', 'Land')}
         <button className={`tool ${tool.kind === 'furniture' ? 'on' : ''}`} onClick={() => setMenu(menu === 'furniture' ? null : 'furniture')}>
           <span className="ico" aria-hidden>🛋</span>
           <span className="lbl">{tool.kind === 'furniture' ? FURNITURE[tool.furniture].label : 'Furnish'} ▾</span>

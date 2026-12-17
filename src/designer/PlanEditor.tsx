@@ -7,6 +7,7 @@ import { uid } from '../model/factory';
 import { dist, pointAlong, pointInPolygon, roomArea, roomCenter, roomPolygon, samePt, storyBounds, wallLength } from '../model/geometry';
 import { stairGeometry } from '../model/levels';
 import { snapPoint } from './snapping';
+import { boundaryEdges, isAutoSite, siteBoundary } from '../model/site';
 import type { Design, Pt, Stair, Story, Wall } from '../model/types';
 import { currentStory, useDesign, useEditMode } from '../state/design-store';
 
@@ -34,6 +35,7 @@ type Drag =
   | { kind: 'area'; target: 'porch' | 'carport'; a: Pt; b: Pt }
   | { kind: 'move'; target: 'porch' | 'carport' | 'stair'; id: string; offset: Pt }
   | { kind: 'opening'; id: string }
+  | { kind: 'sitePoint'; index: number }
   | null;
 
 const projectOnWall = (p: Pt, w: Wall) => {
@@ -91,9 +93,25 @@ export function PlanEditor() {
     }
   }, [size, story]);
 
-  // Leaving the wall tool ends the chain.
+  // Changing tools ends any line being drawn.
   useEffect(() => {
-    if (tool.kind !== 'wall') setChain([]);
+    setChain([]);
+  }, [tool]);
+  const drawsChain = tool.kind === 'wall' || tool.kind === 'site';
+
+  // The land boundary: shown on the ground floor in advanced mode.
+  const lot = useMemo(() => siteBoundary(design), [design]);
+  const lotAuto = isAutoSite(design);
+  // The Land tool works on the ground floor, zoomed out to the whole lot.
+  useEffect(() => {
+    if (tool.kind !== 'site') return;
+    if (storyIndex !== 0) useDesign.getState().setStory(0);
+    const xs = lot.map((p) => p.x), ys = lot.map((p) => p.y);
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+    const scale = clampScale(Math.min(size.w / (w + 16), size.h / (h + 16)));
+    setVb({ cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, scale });
+    // Only when the tool is picked, not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool]);
 
   const toPlan = (clientX: number, clientY: number): Pt => {
@@ -132,6 +150,12 @@ export function PlanEditor() {
 
 
   const finishChain = (close: boolean) => {
+    if (tool.kind === 'site') {
+      if (chain.length >= 3) change((d) => { d.site = { boundary: chain.map((p) => ({ ...p })) }; });
+      setChain([]);
+      setGuide(null);
+      return;
+    }
     if (tool.kind !== 'wall') return;
     const pts = chain;
     if (pts.length >= 2) {
@@ -194,6 +218,21 @@ export function PlanEditor() {
     const raw = toPlan(e.clientX, e.clientY);
 
     switch (tool.kind) {
+      case 'site': {
+        // Drag a corner of the boundary, or start drawing a new one.
+        if (!chain.length) {
+          const i = lot.findIndex((q) => dist(q, raw) < (coarse ? 24 : 16) / vb.scale);
+          if (i >= 0) {
+            checkpoint();
+            setDrag({ kind: 'sitePoint', index: i });
+            return;
+          }
+        }
+        const p = chainSnap(raw);
+        setDrag({ kind: 'wallPoint', p });
+        setCursor(p);
+        return;
+      }
       case 'wall': {
         const p = chainSnap(raw);
         setDrag({ kind: 'wallPoint', p });
@@ -308,7 +347,7 @@ export function PlanEditor() {
       return;
     }
     const raw = toPlan(e.clientX, e.clientY);
-    if (tool.kind === 'wall' && !drag) setCursor(chainSnap(raw));
+    if (drawsChain && !drag) setCursor(chainSnap(raw));
     if (!drag) return;
     switch (drag.kind) {
       case 'pan':
@@ -375,6 +414,16 @@ export function PlanEditor() {
           }
         });
         return;
+      case 'sitePoint': {
+        const others = lot.filter((_, i) => i !== drag.index);
+        const p = snap(raw, null, others);
+        replace((d) => {
+          const pts = siteBoundary(d).map((q) => ({ ...q }));
+          pts[drag.index] = p;
+          d.site = { boundary: pts };
+        });
+        return;
+      }
       case 'opening':
         replace((d) => {
           const st = d.stories[storyIndex]!;
@@ -391,7 +440,7 @@ export function PlanEditor() {
 
   const onPointerUp = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId);
-    if (tool.kind !== 'wall') setGuide(null);
+    if (!drawsChain) setGuide(null);
     if (pointers.current.size < 2) pinch.current = null;
     if (!drag) return;
     switch (drag.kind) {
@@ -508,6 +557,7 @@ export function PlanEditor() {
       >
         <g transform={transform}>
           <Grid vb={vb} size={size} />
+          {editMode === 'advanced' && storyIndex === 0 && <LotLines pts={lot} auto={lotAuto} px={px} editing={tool.kind === 'site'} />}
           {below && <Ghost story={below} px={px} />}
           {visibleCarports.map((c) => (
             <g key={c.id}>
@@ -563,15 +613,15 @@ export function PlanEditor() {
               return w ? [w.a, w.b].map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={9 * px} className="handle" strokeWidth={2 * px} />) : null;
             })()}
           {/* in-progress drawing */}
-          {tool.kind === 'wall' && chain.length > 0 && (
+          {drawsChain && chain.length > 0 && (
             <>
-              <polyline points={[...chain, ...(cursor ? [cursor] : [])].map((p) => `${p.x},${p.y}`).join(' ')} className="draft" strokeWidth={tool.exterior ? 0.5 : 0.35} />
+              <polyline points={[...chain, ...(cursor ? [cursor] : [])].map((p) => `${p.x},${p.y}`).join(' ')} className="draft" strokeWidth={tool.kind === 'wall' ? (tool.exterior ? 0.5 : 0.35) : 2.5 * px} />
               {chain.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={(i === 0 ? 8 : 5) * px} className="draft-pt" />)}
               {cursor && chain.length > 0 && <Dim a={chain[chain.length - 1]!} b={cursor} px={px} />}
             </>
           )}
-          {tool.kind === 'wall' && cursor && <circle cx={cursor.x} cy={cursor.y} r={5 * px} className="cursor-pt" />}
-          {guide && (tool.kind === 'wall' || drag?.kind === 'endpoint') && (
+          {drawsChain && cursor && <circle cx={cursor.x} cy={cursor.y} r={5 * px} className="cursor-pt" />}
+          {guide && (drawsChain || drag?.kind === 'endpoint' || drag?.kind === 'sitePoint') && (
             <line x1={guide.a.x} y1={guide.a.y} x2={guide.b.x} y2={guide.b.y} className="snap-guide" strokeWidth={1.2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />
           )}
           {drag && (drag.kind === 'rect' || drag.kind === 'room' || drag.kind === 'area') && (
@@ -591,6 +641,20 @@ export function PlanEditor() {
               <button className="chip" onClick={() => finishChain(false)}>Done</button>
               <button className="chip ghost" onClick={() => setChain([])}>Cancel</button>
             </>
+          )}
+        </div>
+      )}
+      {tool.kind === 'site' && (
+        <div className="plan-hint">
+          {chain.length === 0
+            ? lotAuto
+              ? 'Land boundary: automatic, around the house. Drag a corner, or tap to draw your own lot corner by corner.'
+              : 'Drag a corner to move it, or tap to draw the lot again corner by corner.'
+            : chain.length < 3 ? 'Tap the next corner of the land.' : 'Tap the first corner to close, or'}
+          {chain.length >= 3 && <button className="chip" onClick={() => finishChain(true)}>Done</button>}
+          {chain.length > 0 && <button className="chip ghost" onClick={() => setChain([])}>Cancel</button>}
+          {chain.length === 0 && !lotAuto && (
+            <button className="chip ghost" onClick={() => change((d) => { delete d.site; })}>Use automatic</button>
           )}
         </div>
       )}
@@ -629,6 +693,36 @@ export const deleteFromStory = (d: Design, storyIndex: number, sel: NonNullable<
   else if (sel.kind === 'carport') d.carports = (d.carports ?? []).filter((c) => c.id !== sel.id);
   else st.furniture = st.furniture.filter((f) => f.id !== sel.id);
 };
+
+/** The land boundary: a property line with each side's length, and corner handles while editing. */
+function LotLines({ pts, auto, px, editing }: { pts: Pt[]; auto: boolean; px: number; editing: boolean }) {
+  if (pts.length < 3) return null;
+  // Labels go outside the lot: the side's outward normal depends on the winding.
+  let area2 = 0;
+  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]!; area2 += p.x * q.y - q.x * p.y; });
+  const outSign = area2 > 0 ? -1 : 1;
+  return (
+    <g className={`lot ${auto ? 'auto' : ''}`} pointerEvents="none">
+      <polygon points={pts.map((p) => `${p.x},${p.y}`).join(' ')} className="lot-line" strokeWidth={(editing ? 2.5 : 1.6) * px} strokeDasharray={`${14 * px} ${4 * px} ${3 * px} ${4 * px}`} />
+      {boundaryEdges(pts).map(({ a, b, length }, i) => {
+        if (length < 1) return null;
+        const ux = (b.x - a.x) / length, uy = (b.y - a.y) / length;
+        const nx = -uy * outSign, ny = ux * outSign;
+        const off = 12 * px;
+        const mx = (a.x + b.x) / 2 + nx * off, my = (a.y + b.y) / 2 + ny * off;
+        let ang = (Math.atan2(uy, ux) * 180) / Math.PI;
+        if (ang >= 89.9) ang -= 180;
+        if (ang < -90.1) ang += 180;
+        return (
+          <text key={i} x={mx} y={my} fontSize={11 * px} textAnchor="middle" dominantBaseline="middle" className="lot-dim" transform={`rotate(${ang} ${mx} ${my})`}>
+            {fmtLen(length)}
+          </text>
+        );
+      })}
+      {editing && pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={8 * px} className="handle" strokeWidth={2 * px} />)}
+    </g>
+  );
+}
 
 const clampScale = (s: number) => Math.max(4, Math.min(120, s));
 

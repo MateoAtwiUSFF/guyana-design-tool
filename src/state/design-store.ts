@@ -17,7 +17,9 @@ export type Tool =
   | { kind: 'furniture'; furniture: FurnitureKind }
   | { kind: 'porch' }
   | { kind: 'stair' }
-  | { kind: 'carport' };
+  | { kind: 'carport' }
+  /** Advanced: draw or adjust the land boundary. */
+  | { kind: 'site' };
 
 export type Selection =
   | { kind: 'wall'; id: string }

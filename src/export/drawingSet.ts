@@ -1,5 +1,6 @@
 // Exports the design as a professional drawing set (PDF, 17 × 11 in):
 //   A-000 cover sheet: project data, sheet index, general notes, 3D view
+//   A-100 site plan: the lot, the house on it, setbacks and site data
 //   A-101.. floor plans, one per floor, dimensioned, with door/window marks
 //   A-201 front and rear elevations, A-202 left and right elevations
 //   A-301 roof plan and door / window / room schedules
@@ -11,11 +12,12 @@ import type { Settings } from '../estimator/settings';
 import { roomItem, slotItem, sidingItem, roofingItem } from '../estimator/specs';
 import { FURNITURE } from '../model/catalog';
 import {
-  type Bounds, columnPositions, exposedRects, openingsOnWall, pointAlong, porchSides, roomArea, roomCenter, storyBounds, wallLength,
+  type Bounds, boundsOf, columnPositions, exposedRects, footprintPolygon, openingsOnWall, pointAlong, porchSides, roomArea, roomCenter, storyBounds, wallLength,
 } from '../model/geometry';
 import { RAISED_FT, SLAB_FT, stairGeometry, storyElevation } from '../model/levels';
 import { doorSymbol } from '../model/door-symbol';
 import { monoEnds, monoPoint, monoSlope, PLAN_SIDES, roofTypeName, sideOverhangs } from '../model/roof';
+import { boundaryEdges, buildingOutsideLot, isAutoSite, setbacks, siteBoundary, siteStats } from '../model/site';
 import type { Design, Opening, PlanSide, Pt, Story, Wall } from '../model/types';
 
 // ── Sheet layout (points; 72 pt = 1 in) ──────────────────────────────────
@@ -341,6 +343,195 @@ const floorPlanSheet = (c: Ctx, si: number, number: string, marks: Map<Opening, 
 
   viewTitle(c, 1, title, scaleLabel, AREA.x, AREA.y + AREA.h - 18);
   titleBlock(c, number, title, scaleLabel);
+};
+
+// ── Site plan ────────────────────────────────────────────────────────────
+const sqft = (n: number) => `${Math.round(n).toLocaleString()} sq ft`;
+
+/**
+ * Text centred on (x, y), turned `deg` counter-clockwise. jsPDF does not turn
+ * its own centring with the text, so start from the left end ourselves.
+ */
+const textCentred = (c: Ctx, s: string, x: number, y: number, deg: number, size: number, bold = false) => {
+  c.doc.setFont('helvetica', bold ? 'bold' : 'normal');
+  c.doc.setFontSize(size);
+  const w = c.doc.getTextWidth(s);
+  const r = (deg * Math.PI) / 180;
+  const along = { x: Math.cos(r), y: -Math.sin(r) }, down = { x: Math.sin(r), y: Math.cos(r) };
+  const h = size * 0.35;
+  c.doc.text(s, x - (along.x * w) / 2 + down.x * h, y - (along.y * w) / 2 + down.y * h, { angle: deg });
+};
+
+const siteSheet = (c: Ctx, number: string) => {
+  const { doc, design } = c;
+  const lot = siteBoundary(design);
+  const auto = isAutoSite(design);
+  const lb = boundsOf(lot);
+  if (!lb) return;
+  // Drawing on the left, site data on the right.
+  const dataW = 200;
+  const box = { x: AREA.x, y: AREA.y, w: AREA.w - dataW - 16, h: AREA.h - 40 };
+  const pad = 12; // ft around the lot for labels
+  const [k, scaleLabel] = pickScale(lb.width + pad * 2, lb.depth + pad * 2, box.w, box.h);
+  const ox = box.x + (box.w - (lb.width + pad * 2) * k) / 2 + pad * k;
+  const oy = box.y + (box.h - (lb.depth + pad * 2) * k) / 2 + pad * k;
+  const P = (p: Pt): Pt => ({ x: ox + (p.x - lb.minX) * k, y: oy + (p.y - lb.minY) * k });
+
+  // Lot: light fill, property line (long dash, short dash), corner marks.
+  doc.setFillColor(240, 246, 240);
+  poly(c, lot.map(P), 'F');
+  lw(c, 1.4);
+  dashed(c, true, [14, 3, 3, 3]);
+  poly(c, [...lot, lot[0]!].map(P));
+  dashed(c, false);
+  for (const p of lot) { const q = P(p); lw(c, 0.6); doc.circle(q.x, q.y, 2.2, 'S'); }
+
+  // Each side's length, outside the lot, along the line.
+  let area2 = 0;
+  lot.forEach((p, i) => { const q = lot[(i + 1) % lot.length]!; area2 += p.x * q.y - q.x * p.y; });
+  const outSign = area2 > 0 ? -1 : 1;
+  for (const { a, b, length } of boundaryEdges(lot)) {
+    if (length < 1) continue;
+    const A = P(a), B = P(b);
+    const ux = (B.x - A.x) / Math.hypot(B.x - A.x, B.y - A.y), uy = (B.y - A.y) / Math.hypot(B.x - A.x, B.y - A.y);
+    const nx = -uy * outSign, ny = ux * outSign;
+    // Keep the text upright.
+    let ang = (Math.atan2(uy, ux) * 180) / Math.PI;
+    if (ang >= 89.9) ang -= 180;
+    if (ang < -90.1) ang += 180;
+    const mx = (A.x + B.x) / 2 + nx * 8, my = (A.y + B.y) / 2 + ny * 8;
+    // jsPDF turns text counter-clockwise; the page's y axis points down.
+    textCentred(c, ftIn(length), mx, my, -ang, 7.5, true);
+  }
+
+  // The building: covered ground (galleries, carports) dashed, house filled, roof edge dashed.
+  dashed(c, true);
+  lw(c, 0.6);
+  const ground = design.stories[0];
+  for (const p of ground?.porches ?? []) { const a = P({ x: p.x, y: p.y }); doc.rect(a.x, a.y, p.w * k, p.h * k); }
+  for (const cp of design.carports ?? []) {
+    const a = P({ x: cp.x, y: cp.y });
+    doc.rect(a.x, a.y, cp.w * k, cp.h * k);
+    if (cp.w * k > 40) text(c, 'CARPORT', a.x + (cp.w * k) / 2, a.y + (cp.h * k) / 2 + 2, 6, { align: 'center' });
+  }
+  dashed(c, false);
+  for (const st of design.stairs ?? []) {
+    if (st.from >= 0) continue;
+    const r = stairGeometry(design, st).rect;
+    const a = P({ x: r.x, y: r.y });
+    lw(c, 0.5);
+    doc.rect(a.x, a.y, r.w * k, r.h * k);
+  }
+  design.stories.forEach((st, si) => {
+    const fp = footprintPolygon(st);
+    if (!fp) return;
+    if (si === 0) {
+      doc.setFillColor(205, 205, 205);
+      lw(c, 1.6);
+      poly(c, [...fp, fp[0]!].map(P), 'FD');
+    } else {
+      lw(c, 0.6);
+      poly(c, [...fp, fp[0]!].map(P));
+    }
+  });
+  // Roof edge (eaves) of the top floor.
+  const top = [...design.stories].reverse().find((st) => st.walls.length);
+  const rb = top && mainRoofBounds(top);
+  if (rb && design.roof.type !== 'flat') {
+    const o = sideOverhangs(design.roof);
+    const e = [{ x: rb.minX - o.left, y: rb.minY - o.back }, { x: rb.maxX + o.right, y: rb.minY - o.back }, { x: rb.maxX + o.right, y: rb.maxY + o.front }, { x: rb.minX - o.left, y: rb.maxY + o.front }];
+    lw(c, 0.4);
+    dashed(c, true, [2, 2]);
+    poly(c, [...e, e[0]!].map(P));
+    dashed(c, false);
+  }
+  const fp0 = ground && footprintPolygon(ground);
+  const fb = fp0 && boundsOf(fp0);
+  if (fb) {
+    const cpt = P({ x: fb.minX + fb.width / 2, y: fb.minY + fb.depth / 2 });
+    text(c, 'PROPOSED HOUSE', cpt.x, cpt.y - 2, 7.5, { align: 'center', bold: true });
+    text(c, `${design.stories.filter((s) => s.walls.length).length} storey · ${sqft(c.estimate.stats.floorAreaSqft)}`, cpt.x, cpt.y + 8, 6.5, { align: 'center' });
+  }
+
+  // Setbacks: building to lot line.
+  for (const sb of setbacks(design, lot)) {
+    if (sb.ft < 0.5) continue;
+    const a = P(sb.from), b = P(sb.to);
+    lw(c, 0.35);
+    c.doc.setDrawColor(90, 90, 90);
+    c.doc.line(a.x, a.y, b.x, b.y);
+    for (const q of [a, b]) c.doc.line(q.x - 2, q.y + 2, q.x + 2, q.y - 2);
+    c.doc.setDrawColor(0, 0, 0);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (Math.abs(b.x - a.x) > Math.abs(b.y - a.y)) textCentred(c, ftIn(sb.ft), mx, my - 5, 0, 6.5);
+    else textCentred(c, ftIn(sb.ft), mx - 5, my, 90, 6.5);
+  }
+
+  // Front: the road side (bottom of the plan).
+  text(c, 'FRONT (ROAD SIDE)', P({ x: lb.minX + lb.width / 2, y: lb.maxY }).x, P({ x: 0, y: lb.maxY }).y + 22, 8, { align: 'center', bold: true });
+
+  // North arrow: plan north (the top of the sheet).
+  const na = { x: box.x + box.w - 24, y: box.y + 26 };
+  lw(c, 0.8);
+  doc.circle(na.x, na.y, 14, 'S');
+  doc.setFillColor(0, 0, 0);
+  poly(c, [{ x: na.x, y: na.y - 13 }, { x: na.x + 5, y: na.y + 8 }, { x: na.x, y: na.y + 4 }, { x: na.x - 5, y: na.y + 8 }], 'FD');
+  text(c, 'N', na.x, na.y - 17, 8, { align: 'center', bold: true });
+  text(c, 'PLAN NORTH', na.x, na.y + 24, 5.5, { align: 'center' });
+
+  // Site data.
+  const st = siteStats(design, lot);
+  const sb = Object.fromEntries(setbacks(design, lot).map((x) => [x.side, x.ft]));
+  const dx = AREA.x + AREA.w - dataW;
+  let y = AREA.y + 10;
+  text(c, 'SITE DATA', dx, y, 10, { bold: true });
+  y += 16;
+  const rows: [string, string][] = [
+    ['Lot area', `${sqft(st.lotSqft)} (${st.lotAcres.toFixed(3)} acre)`],
+    ['Lot sides', `${lot.length} · perimeter ${ftIn(boundaryEdges(lot).reduce((s, e) => s + e.length, 0))}`],
+    ['Ground covered', `${sqft(st.coveredSqft)} (house, galleries, carports)`],
+    ['Site coverage', `${(st.coverage * 100).toFixed(1)}%`],
+    ['Setback, front', sb.front !== undefined ? ftIn(sb.front) : '—'],
+    ['Setback, back', sb.back !== undefined ? ftIn(sb.back) : '—'],
+    ['Setback, left', sb.left !== undefined ? ftIn(sb.left) : '—'],
+    ['Setback, right', sb.right !== undefined ? ftIn(sb.right) : '—'],
+  ];
+  for (const [k2, v] of rows) {
+    text(c, k2, dx, y, 7.5, { bold: true });
+    const lines = doc.splitTextToSize(v, dataW - 78) as string[];
+    lines.forEach((l, i) => text(c, l, dx + 78, y + i * 9, 7.5));
+    y += 9 * Math.max(1, lines.length) + 4;
+  }
+  y += 8;
+  text(c, 'LEGEND', dx, y, 9, { bold: true });
+  y += 12;
+  lw(c, 1.2); dashed(c, true, [10, 2.5, 2.5, 2.5]); doc.line(dx, y - 3, dx + 30, y - 3); dashed(c, false);
+  text(c, 'Property line', dx + 38, y, 7);
+  y += 12;
+  doc.setFillColor(205, 205, 205); lw(c, 1.2); doc.rect(dx, y - 7, 30, 7, 'FD');
+  text(c, 'House (ground floor)', dx + 38, y, 7);
+  y += 12;
+  lw(c, 0.6); dashed(c, true); doc.rect(dx, y - 7, 30, 7); dashed(c, false);
+  text(c, 'Gallery, porch or carport', dx + 38, y, 7);
+  y += 12;
+  lw(c, 0.4); dashed(c, true, [2, 2]); doc.line(dx, y - 3, dx + 30, y - 3); dashed(c, false);
+  text(c, 'Roof edge (eaves)', dx + 38, y, 7);
+  y += 18;
+  const notes = [
+    auto
+      ? 'Boundary is an automatic placeholder around the house, not your land. Draw your lot with the Land tool (advanced mode) or replace it with the surveyed plan.'
+      : 'Boundary as drawn in the House Designer. Confirm every side against the land surveyor\'s plan before building.',
+    'Setbacks are measured from the walls, galleries, carports and stairs to the property line. Confirm required setbacks with the local authority (CH&PA or NDC).',
+  ];
+  if (buildingOutsideLot(design, lot)) notes.unshift('WARNING: part of the building is outside the property line.');
+  for (const n of notes) {
+    const lines = doc.splitTextToSize(n, dataW) as string[];
+    lines.forEach((l, i) => text(c, l, dx, y + i * 8.5, 6.8, { bold: n.startsWith('WARNING') }));
+    y += lines.length * 8.5 + 6;
+  }
+
+  viewTitle(c, 1, 'Site plan', scaleLabel, AREA.x, AREA.y + AREA.h - 18);
+  titleBlock(c, number, 'Site plan', scaleLabel);
 };
 
 // ── Elevations ───────────────────────────────────────────────────────────
@@ -729,6 +920,7 @@ const coverSheet = (c: Ctx, image: string | null) => {
   const data: [string, string][] = [
     ['Floor area', `${Math.round(e.stats.floorAreaSqft).toLocaleString()} sq ft`],
     ['Storeys', `${stories}${design.foundation === 'raised' ? ', raised on columns' : ', on a concrete slab'}`],
+    ['Lot', ((st) => `${sqft(st.lotSqft)} · site coverage ${(st.coverage * 100).toFixed(1)}%${isAutoSite(design) ? ' (placeholder boundary)' : ''}`)(siteStats(design))],
     ['Bedrooms / bathrooms', `${design.stories.flatMap((s) => s.rooms).filter((r) => r.type === 'bedroom').length} / ${design.stories.flatMap((s) => s.rooms).filter((r) => r.type === 'bathroom').length}`],
     ['Roof', roofSummary(design)],
     ['Wall framing', e.stats.studRule ?? ''],
@@ -772,6 +964,7 @@ export const buildDrawingSet = (design: Design, settings: Settings, estimate: Es
   const used = design.stories.map((s, i) => ({ s, i })).filter(({ s }) => s.walls.length);
   const sheets = [
     { number: 'A-000', title: 'Cover sheet, project data, notes' },
+    { number: 'A-100', title: 'Site plan' },
     ...used.map(({ i }, j) => ({ number: `A-${101 + j}`, title: i === 0 ? 'Ground floor plan' : i === 1 ? 'First floor plan' : `Floor ${i + 1} plan` })),
     { number: 'A-201', title: 'Front and rear elevations' },
     { number: 'A-202', title: 'Left and right elevations' },
@@ -780,6 +973,8 @@ export const buildDrawingSet = (design: Design, settings: Settings, estimate: Es
   const c: Ctx = { doc, design, settings, estimate, date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), sheets };
   doc.setProperties({ title: `${design.name} drawings`, creator: 'House Designer, guyanaframe.com' });
   coverSheet(c, image);
+  doc.addPage();
+  siteSheet(c, 'A-100');
   const marks = new Map(openingMarks(design).list.map((m) => [m.o, m.mark]));
   used.forEach(({ i }, j) => { doc.addPage(); floorPlanSheet(c, i, `A-${101 + j}`, marks); });
   doc.addPage();

@@ -465,3 +465,9 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .menu > .menu-legal { font-size: 0.8rem; color: var(--muted); padding: 8px 12px; }
 .menu > .menu-legal a { color: var(--muted); }
 .auth-legal { margin: 14px 0 0; }
+
+/* Land boundary on the plan (advanced mode). */
+.lot-line { fill: rgba(63, 140, 80, 0.06); stroke: #3f7d4f; }
+.lot.auto .lot-line { stroke: #7fa88a; }
+.lot-dim { fill: #2f6a40; font-weight: 600; }
+.lot.auto .lot-dim { fill: #6f9a7b; }

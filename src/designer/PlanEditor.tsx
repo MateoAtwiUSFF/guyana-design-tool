@@ -109,8 +109,10 @@ export function PlanEditor() {
     if (storyIndex !== 0) useDesign.getState().setStory(0);
     const xs = lot.map((p) => p.x), ys = lot.map((p) => p.y);
     const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-    const scale = clampScale(Math.min(size.w / (w + 16), size.h / (h + 16)));
-    setVb({ cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, scale });
+    // Keep the top clear for the hint.
+    const top = Math.min(140, size.h * 0.25);
+    const scale = clampScale(Math.min(size.w / (w + 12), (size.h - top) / (h + 12)));
+    setVb({ cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2 - top / 2 / scale, scale });
     // Only when the tool is picked, not on every edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool]);

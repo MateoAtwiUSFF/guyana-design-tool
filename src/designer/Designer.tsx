@@ -1,6 +1,6 @@
 // The design app: header, floor tabs, 2D plan or 3D view, tools, and panels.
 // Mobile: panels open as a bottom sheet. Desktop: panels sit on the right.
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { cloudEnabled } from '../cloud/client';
 import { estimate as runEstimate } from '../estimator/estimate';
@@ -10,6 +10,7 @@ import { useSettings } from '../state/settings-store';
 import { Inspector } from './Inspector';
 import { SaveButton } from '../cloud/AccountControls';
 import { useAuth } from '../cloud/auth-store';
+import { ShareIcon } from '../ui/ShareIcon';
 import { EstimatePanel, FinishesPanel, LearnPanel, RoofPanel, SharePanel } from './panels';
 import { PlanEditor } from './PlanEditor';
 import { BomModal, SpecsPanel } from './SpecsPanel';
@@ -29,13 +30,13 @@ if (typeof window !== 'undefined') {
 }
 
 type PanelId = 'cost' | 'specs' | 'roof' | 'finishes' | 'learn' | 'share';
-const PANELS: { id: PanelId; label: string; icon: string }[] = [
+const PANELS: { id: PanelId; label: string; icon: React.ReactNode }[] = [
   { id: 'cost', label: 'Cost', icon: 'G$' },
   { id: 'specs', label: 'Finish', icon: '✨' },
   { id: 'roof', label: 'Roof', icon: '⌂' },
   { id: 'finishes', label: 'Colours', icon: '🎨' },
   { id: 'learn', label: 'Learn', icon: '🎓' },
-  { id: 'share', label: 'Share', icon: '↗' },
+  { id: 'share', label: 'Share', icon: <ShareIcon size={16} /> },
 ];
 
 export function Designer() {
@@ -55,15 +56,6 @@ export function Designer() {
   const mode = useEditMode();
   const chosenMode = useDesign((s) => s.mode);
   const [bomOpen, setBomOpen] = useState(false);
-
-  // Phones (narrow screens) always use simple mode.
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 899px)');
-    const apply = () => useDesign.getState().setForcedSimple(mq.matches);
-    apply();
-    mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
-  }, []);
 
   // On desktop the side column always shows a panel (cost by default).
   const isDesktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 900px)').matches;
@@ -95,7 +87,7 @@ export function Designer() {
         <div className="top-actions">
           <SaveButton />
           <button className="share-btn" onClick={() => setPanel('share')} title="Share this design: a link to see it in 3D, Facebook, WhatsApp" aria-label="Share">
-            <span aria-hidden="true">↗</span><span className="share-label"> Share</span>
+            <ShareIcon /><span className="share-label">Share</span>
           </button>
           <button onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo">↶</button>
           <button onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo">↷</button>
@@ -113,6 +105,12 @@ export function Designer() {
         </div>
         {menu && (
           <div className="menu card" onClick={() => setMenu(false)}>
+            {!isDesktop && (
+              <div className="seg view-toggle menu-mode" role="group" aria-label="Editing mode">
+                <button className={chosenMode === 'simple' ? 'on' : ''} onClick={() => useDesign.getState().setMode('simple')}>Simple</button>
+                <button className={chosenMode === 'advanced' ? 'on' : ''} onClick={() => useDesign.getState().setMode('advanced')}>Advanced</button>
+              </div>
+            )}
             <button onClick={() => useDesign.getState().setPicker(true)}>New design…</button>
             {cloudEnabled && user && <button onClick={() => useAuth.getState().setMyDesigns(true)}>My designs…</button>}
             <button onClick={() => setPanel('share')}>Share</button>
@@ -120,7 +118,6 @@ export function Designer() {
             {mode === 'advanced' && <button onClick={() => setBomOpen(true)}>Materials list…</button>}
             {cloudEnabled && <Link to="/gallery">Community gallery</Link>}
             {cloudEnabled && isAdmin && <Link to="/admin">Admin</Link>}
-            {!isDesktop && <span className="menu-note">Advanced mode (every material, the materials list) is on the computer version.</span>}
             {cloudEnabled && <hr className="menu-sep" />}
             {cloudEnabled && (user ? (
               <>

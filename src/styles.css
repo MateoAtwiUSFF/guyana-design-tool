@@ -434,12 +434,13 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 
 /* Share: the main call to action in the top bar. */
 .top-actions > .share-btn {
-  width: auto; height: 34px; padding: 0 12px; border: 0; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  width: auto; height: 34px; padding: 0 14px; border: 0; border-radius: 999px;
   background: var(--accent); color: #fff; font-size: 0.9rem; font-weight: 700;
 }
 .top-actions > .share-btn:hover { filter: brightness(1.06); }
 @media (max-width: 899px) {
-  .top-actions > .share-btn { padding: 0; width: 34px; font-size: 1rem; }
+  .top-actions > .share-btn { padding: 0; width: 34px; }
   .top-actions > .share-btn .share-label { display: none; }
 }
 
@@ -483,3 +484,18 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .furn-item:hover { border-color: var(--brand); }
 .furn-item.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 .furn-ico { width: 40px; height: 40px; }
+
+/* Phones: the mode switch lives in the menu. */
+.menu > .menu-mode { display: flex; margin: 4px 4px 6px; padding: 0; border: 1px solid var(--line); background: var(--bg); }
+.menu > .menu-mode:hover { background: var(--bg); }
+.menu > .menu-mode button { flex: 1; color: var(--ink); padding: 9px 10px; }
+.menu > .menu-mode button.on { background: var(--brand); color: #fff; }
+@media (max-width: 899px) {
+  /* Advanced toolbar is wider than a phone: fade the edge to show it scrolls. */
+  .toolbar { mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); padding-right: 28px; }
+  /* Six panel tabs and the price do not fit: the tabs scroll. */
+  .panel-tabs { overflow-x: auto; scrollbar-width: none; }
+  .panel-tabs::-webkit-scrollbar { display: none; }
+  .total-pill { flex: none; width: 150px; }
+  .ptab { flex: none; }
+}

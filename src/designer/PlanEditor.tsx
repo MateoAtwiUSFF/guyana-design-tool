@@ -9,6 +9,7 @@ import { dist, pointAlong, pointInPolygon, roomArea, roomCenter, roomPolygon, sa
 import { stairGeometry } from '../model/levels';
 import { snapPoint } from './snapping';
 import { boundaryEdges, isAutoSite, siteBoundary } from '../model/site';
+import { CONCRETE_DEFAULTS, CONCRETE_LABELS, beamStory, columnOnStory, concreteOf, removeConcrete, turndownsAlongEdges, footingsUnderColumns, wallTop, type ConcreteKind } from '../model/concrete-edit';
 import type { Design, Furniture, Pt, Stair, Story, Wall } from '../model/types';
 import { currentStory, useDesign, useEditMode } from '../state/design-store';
 
@@ -37,6 +38,7 @@ type Drag =
   | { kind: 'move'; target: 'porch' | 'carport' | 'stair'; id: string; offset: Pt }
   | { kind: 'opening'; id: string }
   | { kind: 'sitePoint'; index: number }
+  | { kind: 'concreteMove'; item: ConcreteKind; id: string; last: Pt }
   | null;
 
 const projectOnWall = (p: Pt, w: Wall) => {
@@ -98,7 +100,12 @@ export function PlanEditor() {
   useEffect(() => {
     setChain([]);
   }, [tool]);
-  const drawsChain = tool.kind === 'wall' || tool.kind === 'site';
+  const drawsChain = tool.kind === 'wall' || tool.kind === 'site' || (tool.kind === 'concrete' && (tool.item === 'beam' || tool.item === 'turndown' || tool.item === 'slab'));
+  // Footings, turndowns and outside slabs are on the ground.
+  const groundOnly = tool.kind === 'concrete' && (tool.item === 'footing' || tool.item === 'turndown' || tool.item === 'slab');
+  useEffect(() => {
+    if (groundOnly && storyIndex !== 0) useDesign.getState().setStory(0);
+  }, [groundOnly, storyIndex]);
 
   // The land boundary: shown on the ground floor in advanced mode.
   const lot = useMemo(() => siteBoundary(design), [design]);
@@ -153,6 +160,27 @@ export function PlanEditor() {
 
 
   const finishChain = (close: boolean) => {
+    if (tool.kind === 'concrete') {
+      const pts = chain.map((p) => ({ ...p }));
+      if (tool.item === 'slab' && pts.length >= 3) {
+        const id = uid('slab');
+        change((d) => { concreteOf(d).slabs.push({ id, pts, thicknessIn: CONCRETE_DEFAULTS.slabIn }); });
+        select({ kind: 'concrete', item: 'slab', id });
+      } else if (pts.length >= 2) {
+        const segs: [Pt, Pt][] = pts.slice(1).map((b, i) => [pts[i]!, b]);
+        if (close && pts.length >= 3) segs.push([pts[pts.length - 1]!, pts[0]!]);
+        change((d) => {
+          const c = concreteOf(d);
+          for (const [a, b] of segs) {
+            if (tool.item === 'beam') c.beams.push({ id: uid('beam'), a, b, widthIn: CONCRETE_DEFAULTS.beamWidthIn, depthIn: CONCRETE_DEFAULTS.beamDepthIn, topFt: wallTop(d, storyIndex) });
+            else c.turndowns.push({ id: uid('td'), a, b, widthIn: CONCRETE_DEFAULTS.turndownWidthIn, depthIn: CONCRETE_DEFAULTS.turndownDepthIn });
+          }
+        });
+      }
+      setChain([]);
+      setGuide(null);
+      return;
+    }
     if (tool.kind === 'site') {
       if (chain.length >= 3) change((d) => { d.site = { boundary: chain.map((p) => ({ ...p })) }; });
       setChain([]);
@@ -191,6 +219,20 @@ export function PlanEditor() {
       const { u, v } = planToFurniture(f, p);
       if (Math.abs(u) < sz.w / 2 && Math.abs(v) < sz.d / 2) return { kind: 'furniture' as const, id: f.id };
     }
+    const cc = design.concrete;
+    for (const c of cc?.columns ?? []) {
+      const h = Math.max(c.sizeIn / 24, tol);
+      if (columnOnStory(design, c.heightFt, storyIndex) && Math.abs(p.x - c.x) < h && Math.abs(p.y - c.y) < h) return { kind: 'concrete' as const, item: 'column' as const, id: c.id };
+    }
+    if (storyIndex === 0) for (const f of cc?.footings ?? []) {
+      if (Math.abs(p.x - f.x) < f.sizeFt / 2 && Math.abs(p.y - f.y) < f.sizeFt / 2) return { kind: 'concrete' as const, item: 'footing' as const, id: f.id };
+    }
+    for (const b of cc?.beams ?? []) {
+      if (beamStory(design, b.topFt) === storyIndex && projectOnWall(p, { id: '', a: b.a, b: b.b, exterior: false }).d < Math.max(tol, b.widthIn / 24)) return { kind: 'concrete' as const, item: 'beam' as const, id: b.id };
+    }
+    if (storyIndex === 0) for (const t of cc?.turndowns ?? []) {
+      if (projectOnWall(p, { id: '', a: t.a, b: t.b, exterior: false }).d < Math.max(tol * 0.6, t.widthIn / 24) && !nearestWall(story, p, tol * 0.5)) return { kind: 'concrete' as const, item: 'turndown' as const, id: t.id };
+    }
     for (const s of visibleStairs) {
       const r = stairGeometry(design, s).rect;
       if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return { kind: 'stair' as const, id: s.id };
@@ -205,6 +247,9 @@ export function PlanEditor() {
     }
     for (const r of [...story.rooms].reverse()) {
       if (pointInPolygon(p, roomPolygon(r))) return { kind: 'room' as const, id: r.id };
+    }
+    if (storyIndex === 0) for (const sl of [...(cc?.slabs ?? [])].reverse()) {
+      if (pointInPolygon(p, sl.pts)) return { kind: 'concrete' as const, item: 'slab' as const, id: sl.id };
     }
     return null;
   };
@@ -242,6 +287,23 @@ export function PlanEditor() {
         const p = chainSnap(raw);
         setDrag({ kind: 'wallPoint', p });
         setCursor(p);
+        return;
+      }
+      case 'concrete': {
+        if (drawsChain) {
+          const p = chainSnap(raw);
+          setDrag({ kind: 'wallPoint', p });
+          setCursor(p);
+          return;
+        }
+        const p = snap(raw);
+        const id = uid(tool.item);
+        change((d) => {
+          const c = concreteOf(d);
+          if (tool.item === 'column') c.columns.push({ id, x: p.x, y: p.y, sizeIn: CONCRETE_DEFAULTS.columnSizeIn, heightFt: wallTop(d, storyIndex) });
+          else c.footings.push({ id, x: p.x, y: p.y, sizeFt: CONCRETE_DEFAULTS.footingFt, depthIn: CONCRETE_DEFAULTS.footingDepthIn });
+        });
+        select({ kind: 'concrete', item: tool.item, id });
         return;
       }
       case 'rect': {
@@ -313,6 +375,9 @@ export function PlanEditor() {
           const f = story.furniture.find((x) => x.id === hit.id)!;
           checkpoint();
           setDrag({ kind: 'furniture', id: hit.id, offset: { x: raw.x - f.x, y: raw.y - f.y } });
+        } else if (hit?.kind === 'concrete' && hit.item !== 'beam' && hit.item !== 'turndown') {
+          checkpoint();
+          setDrag({ kind: 'concreteMove', item: hit.item, id: hit.id, last: raw });
         } else if (hit?.kind === 'room') {
           const r = story.rooms.find((x) => x.id === hit.id)!;
           // Rooms follow the walls: select to rename or change type, never drag.
@@ -404,6 +469,23 @@ export function PlanEditor() {
               : drag.target === 'carport' ? d.carports?.find((x) => x.id === drag.id)
                 : d.stairs?.find((x) => x.id === drag.id);
           if (obj) { obj.x = nx; obj.y = ny; }
+        });
+        return;
+      }
+      case 'concreteMove': {
+        // Columns and footings snap to corners and the grid; slabs move by half feet.
+        if (drag.item === 'slab') {
+          const dx = Math.round((raw.x - drag.last.x) * 2) / 2, dy = Math.round((raw.y - drag.last.y) * 2) / 2;
+          if (!dx && !dy) return;
+          replace((d) => { const sl = concreteOf(d).slabs.find((x) => x.id === drag.id); if (sl) sl.pts = sl.pts.map((q) => ({ x: q.x + dx, y: q.y + dy })); });
+          setDrag({ ...drag, last: { x: drag.last.x + dx, y: drag.last.y + dy } });
+          return;
+        }
+        const q = snap(raw);
+        replace((d) => {
+          const c = concreteOf(d);
+          const o = drag.item === 'column' ? c.columns.find((x) => x.id === drag.id) : c.footings.find((x) => x.id === drag.id);
+          if (o) { o.x = q.x; o.y = q.y; }
         });
         return;
       }
@@ -575,6 +657,7 @@ export function PlanEditor() {
               </text>
             </g>
           ))}
+          {storyIndex === 0 && <ConcreteBelow design={design} px={px} selectedId={selection?.kind === 'concrete' ? selection.id : null} />}
           {story.rooms.map((r) => {
             return (
             <g key={r.id}>
@@ -586,6 +669,7 @@ export function PlanEditor() {
           {story.walls.map((w) => (
             <WallShape key={w.id} wall={w} story={story} px={px} selected={selection?.id === w.id} selectedOpening={selection?.kind === 'opening' ? selection.id : null} />
           ))}
+          <ConcreteAbove design={design} story={storyIndex} px={px} selectedId={selection?.kind === 'concrete' ? selection.id : null} />
           {visibleStairs.map((s) => <StairPlan key={s.id} design={design} stair={s} px={px} selected={selection?.id === s.id} ghost={s.from >= 0 && s.from + 1 === storyIndex} />)}
           {[...story.furniture].sort((a, b) => Number(b.kind === 'rug') - Number(a.kind === 'rug')).map((f) => {
             const c = FURNITURE[f.kind];
@@ -647,6 +731,24 @@ export function PlanEditor() {
           )}
         </div>
       )}
+      {tool.kind === 'concrete' && (
+        <div className="plan-hint">
+          {tool.item === 'column' && 'Tap to place a concrete column. It snaps to wall corners.'}
+          {tool.item === 'footing' && 'Tap to place a square footing.'}
+          {tool.item === 'footing' && (design.concrete?.columns?.length ?? 0) > 0 && (
+            <button className="chip" onClick={() => change((d) => { footingsUnderColumns(d); })}>Footings under every column</button>
+          )}
+          {(tool.item === 'beam' || tool.item === 'turndown') && (chain.length === 0
+            ? `Tap where the ${CONCRETE_LABELS[tool.item].toLowerCase()} starts, then each corner.`
+            : 'Tap the next point, or')}
+          {tool.item === 'turndown' && chain.length === 0 && (
+            <button className="chip" onClick={() => change((d) => { turndownsAlongEdges(d); })}>Along the house slab edges</button>
+          )}
+          {tool.item === 'slab' && (chain.length < 3 ? 'Tap each corner of the slab (patio, path, driveway, tank stand).' : 'Tap the first corner to close, or')}
+          {chain.length >= (tool.item === 'slab' ? 3 : 2) && <button className="chip" onClick={() => finishChain(false)}>Done</button>}
+          {chain.length > 0 && <button className="chip ghost" onClick={() => setChain([])}>Cancel</button>}
+        </div>
+      )}
       {tool.kind === 'site' && (
         <div className="plan-hint">
           {chain.length === 0
@@ -694,6 +796,7 @@ export const deleteFromStory = (d: Design, storyIndex: number, sel: NonNullable<
   else if (sel.kind === 'porch') st.porches = (st.porches ?? []).filter((p) => p.id !== sel.id);
   else if (sel.kind === 'stair') d.stairs = (d.stairs ?? []).filter((s) => s.id !== sel.id);
   else if (sel.kind === 'carport') d.carports = (d.carports ?? []).filter((c) => c.id !== sel.id);
+  else if (sel.kind === 'concrete') removeConcrete(d, sel.item, sel.id);
   else st.furniture = st.furniture.filter((f) => f.id !== sel.id);
 };
 
@@ -912,4 +1015,72 @@ function PartShape({ p, tint, px }: { p: Part; tint: string; px: number }) {
     case 'line': return <line x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} {...common} />;
     case 'path': return p.closed ? <polygon points={p.pts.map((q) => q.join(',')).join(' ')} {...common} /> : <polyline points={p.pts.map((q) => q.join(',')).join(' ')} {...common} />;
   }
+}
+
+/** A band of `widthFt` along a segment, as polygon points. */
+const band = (a: Pt, b: Pt, widthFt: number) => {
+  const L = dist(a, b) || 1;
+  const nx = (-(b.y - a.y) / L) * (widthFt / 2), ny = ((b.x - a.x) / L) * (widthFt / 2);
+  return [`${a.x + nx},${a.y + ny}`, `${b.x + nx},${b.y + ny}`, `${b.x - nx},${b.y - ny}`, `${a.x - nx},${a.y - ny}`].join(' ');
+};
+
+/** Ground-floor concrete under the house: outside slabs, and footings and turndowns (dashed: below ground). */
+function ConcreteBelow({ design, px, selectedId }: { design: Design; px: number; selectedId: string | null }) {
+  const c = design.concrete;
+  if (!c) return null;
+  const sel = (id: string) => (id === selectedId ? { stroke: 'var(--accent)', strokeWidth: 3 * px } : {});
+  return (
+    <g className="concrete-below">
+      {(c.slabs ?? []).map((s) => {
+        const cx = s.pts.reduce((a, p) => a + p.x, 0) / s.pts.length, cy = s.pts.reduce((a, p) => a + p.y, 0) / s.pts.length;
+        return (
+          <g key={s.id}>
+            <polygon points={s.pts.map((p) => `${p.x},${p.y}`).join(' ')} className="cc-slab" strokeWidth={1.4 * px} {...sel(s.id)} />
+            <text x={cx} y={cy + 4 * px} fontSize={10 * px} textAnchor="middle" className="cc-label" pointerEvents="none">{s.thicknessIn}" slab</text>
+          </g>
+        );
+      })}
+      {(c.turndowns ?? []).map((t) => (
+        <polygon key={t.id} points={band(t.a, t.b, t.widthIn / 12)} className="cc-hidden" strokeWidth={1.2 * px} strokeDasharray={`${5 * px} ${3 * px}`} {...sel(t.id)} />
+      ))}
+      {(c.footings ?? []).map((f) => (
+        <rect key={f.id} x={f.x - f.sizeFt / 2} y={f.y - f.sizeFt / 2} width={f.sizeFt} height={f.sizeFt} className="cc-hidden" strokeWidth={1.2 * px} strokeDasharray={`${5 * px} ${3 * px}`} {...sel(f.id)} />
+      ))}
+    </g>
+  );
+}
+
+/** Columns (solid) and beams (dashed outline: overhead) on this floor's plan. */
+function ConcreteAbove({ design, story, px, selectedId }: { design: Design; story: number; px: number; selectedId: string | null }) {
+  const c = design.concrete;
+  if (!c) return null;
+  return (
+    <g className="concrete-above">
+      {(c.beams ?? []).filter((b) => beamStory(design, b.topFt) === story).map((b) => {
+        const on = b.id === selectedId;
+        const L = dist(b.a, b.b);
+        let ang = (Math.atan2(b.b.y - b.a.y, b.b.x - b.a.x) * 180) / Math.PI;
+        if (ang >= 89.9) ang -= 180;
+        if (ang < -90.1) ang += 180;
+        const m = { x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2 };
+        return (
+          <g key={b.id}>
+            <polygon points={band(b.a, b.b, b.widthIn / 12)} className="cc-beam" strokeWidth={(on ? 3 : 1.4) * px} stroke={on ? 'var(--accent)' : undefined} strokeDasharray={`${8 * px} ${3 * px}`} />
+            {L > 3 && <text x={m.x} y={m.y} dy={-6 * px} fontSize={9 * px} textAnchor="middle" className="cc-label" transform={`rotate(${ang} ${m.x} ${m.y})`} pointerEvents="none">BEAM {b.widthIn}×{b.depthIn}</text>}
+          </g>
+        );
+      })}
+      {(c.columns ?? []).filter((col) => columnOnStory(design, col.heightFt, story)).map((col) => {
+        const h = col.sizeIn / 24;
+        const on = col.id === selectedId;
+        return (
+          <g key={col.id}>
+            <rect x={col.x - h} y={col.y - h} width={2 * h} height={2 * h} className="cc-column" strokeWidth={(on ? 3 : 1) * px} stroke={on ? 'var(--accent)' : undefined} />
+            <line x1={col.x - h} y1={col.y - h} x2={col.x + h} y2={col.y + h} stroke="#fff" strokeWidth={0.8 * px} />
+            <line x1={col.x - h} y1={col.y + h} x2={col.x + h} y2={col.y - h} stroke="#fff" strokeWidth={0.8 * px} />
+          </g>
+        );
+      })}
+    </g>
+  );
 }

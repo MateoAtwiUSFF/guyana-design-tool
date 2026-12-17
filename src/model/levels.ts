@@ -1,5 +1,6 @@
+import { storyBounds } from './geometry';
 // Heights shared by the 3D view and the estimate. Feet.
-import type { Design, Dir, Stair } from './types';
+import type { Design, Dir, Stair, Story } from './types';
 
 /** Floor system depth between stories. */
 export const SLAB_FT = 0.67;
@@ -94,4 +95,19 @@ export const stairGeometry = (design: Pick<Design, 'foundation' | 'wallHeightFt'
   const run = flights[0]!.run;
   const end = { x: s.x + n.x * run, y: s.y + n.y * run };
   return { bottom, top, risers, rise, run, end, rect, flights, landing };
+};
+
+/** Where the piers stand under a raised house: a grid about 8 ft apart, every other one inside. */
+export const pierPositions = (ground: Story): { x: number; y: number }[] => {
+  const b = storyBounds(ground);
+  if (!b) return [];
+  const nx = Math.max(2, Math.round(b.width / 8) + 1);
+  const nz = Math.max(2, Math.round(b.depth / 8) + 1);
+  const out: { x: number; y: number }[] = [];
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < nz; j++) {
+      if (i > 0 && i < nx - 1 && j > 0 && j < nz - 1 && (i + j) % 2) continue;
+      out.push({ x: b.minX + (b.width * i) / (nx - 1), y: b.minY + (b.depth * j) / (nz - 1) });
+    }
+  return out;
 };

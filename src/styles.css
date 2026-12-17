@@ -137,7 +137,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 
 /* ── panel tabs + sheet ──────────────────────────────── */
 .panel-tabs {
-  grid-area: tabs; display: flex; align-items: stretch; gap: 2px; padding: 4px 6px;
+  grid-area: tabs; display: flex; align-items: stretch; gap: 2px; padding: 4px 6px; min-width: 0; overflow-x: auto; scrollbar-width: none;
   padding-bottom: max(4px, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line);
 }
 .total-pill { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 4px 12px; border: 0; border-radius: 10px; background: #eef3f7; margin-right: auto; min-width: 0; }
@@ -333,7 +333,7 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 @media (min-width: 900px) {
   .brand-text { display: inline; }
   .app {
-    grid-template-columns: 1fr 400px;
+    grid-template-columns: minmax(0, 1fr) 400px;
     grid-template-rows: auto auto 1fr auto;
     grid-template-areas: 'top top' 'floors tabs' 'stage sheet' 'tools sheet';
   }
@@ -493,11 +493,7 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 @media (max-width: 899px) {
   /* Advanced toolbar is wider than a phone: fade the edge to show it scrolls. */
   .toolbar { mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); padding-right: 28px; }
-  /* Six panel tabs and the price do not fit: the tabs scroll. */
-  .panel-tabs { overflow-x: auto; scrollbar-width: none; }
-  .panel-tabs::-webkit-scrollbar { display: none; }
-  .total-pill { flex: none; width: 150px; }
-  .ptab { flex: none; }
+  .total-pill { width: 150px; }
 }
 
 /* ── View menu (2D / 3D / framing) ─────────────────────── */
@@ -514,3 +510,35 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .view-check input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--brand); }
 .view-check small { color: var(--muted); }
 @media (max-width: 899px) { .view-btn .view-word { display: none; } }
+
+/* ── Concrete on the plan ─────────────────────────────── */
+.cc-slab { fill: #dcd8cf; stroke: #8a857b; }
+.cc-hidden { fill: none; stroke: #7a756b; }
+.cc-beam { fill: rgba(120,115,105,0.12); stroke: #5d5850; }
+.cc-column { fill: #55514a; stroke: #2f2c28; }
+.cc-label { fill: #5d5850; font-weight: 600; }
+.cc-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.cc-menu .furn-item { flex-direction: row; text-align: left; gap: 10px; padding: 10px; }
+.cc-menu small { color: var(--muted); }
+.cc-ico { font-size: 1.4rem; width: 28px; text-align: center; color: #55514a; }
+/* Concrete panel */
+.concrete-panel h3 { margin: 18px 0 8px; font-size: 1rem; }
+.cc-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cc-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.cc-tile b { font-size: 1.05rem; color: var(--brand); overflow-wrap: anywhere; }
+.cc-parts { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cc-part + .cc-part { border-top: 1px solid var(--line); }
+.cc-part-head { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 12px; border: 0; background: var(--surface); font-weight: 600; text-align: left; }
+.cc-part.open .cc-part-head { background: var(--bg); }
+.cc-items { list-style: none; margin: 0; padding: 0 12px; }
+.cc-items li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.cc-items li:last-child { border-bottom: 0; }
+.cc-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cc-tag { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #eef3f7; color: var(--brand); font-size: 0.7rem; }
+.cc-note { padding: 8px 12px; margin: 0; }
+@media (max-width: 480px) { .cc-tiles { grid-template-columns: 1fr 1fr; } }
+
+/* The panel tabs scroll when they do not fit (advanced mode has eight). */
+.panel-tabs::-webkit-scrollbar { display: none; }
+.panel-tabs .total-pill, .panel-tabs .ptab { flex: none; }
+.topbar, .top-actions { min-width: 0; }

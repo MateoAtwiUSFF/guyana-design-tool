@@ -232,12 +232,69 @@ export interface Design {
   carports?: Carport[];
   /** The land the house sits on (advanced mode). Without it, the site plan uses an automatic boundary. */
   site?: SiteDesign;
+  /** Concrete the user drew: columns, beams, outside slabs, footings, turndowns. */
+  concrete?: ConcreteDesign;
   /** The id of this design's saved copy in the signed-in user's account. */
   cloudId?: string;
   updatedAt: string;
 }
 
 /** The lot, drawn by the user. */
+/** Square reinforced concrete column, from the ground up. */
+export interface ConcreteColumn {
+  id: string;
+  x: number;
+  y: number;
+  /** Side of the square section, inches. */
+  sizeIn: number;
+  /** Height above the ground, feet. */
+  heightFt: number;
+}
+
+/** Reinforced concrete beam between two plan points. */
+export interface ConcreteBeam {
+  id: string;
+  a: Pt;
+  b: Pt;
+  widthIn: number;
+  depthIn: number;
+  /** Height of the beam's top above the ground, feet. */
+  topFt: number;
+}
+
+/** A concrete slab on the ground outside the house (patio, path, driveway, tank stand). */
+export interface ConcreteSlab {
+  id: string;
+  pts: Pt[];
+  thicknessIn: number;
+}
+
+/** Square pad footing under a point (a column or a post). */
+export interface Footing {
+  id: string;
+  x: number;
+  y: number;
+  sizeFt: number;
+  depthIn: number;
+}
+
+/** Turndown (thickened edge) footing run along the edge of a slab. */
+export interface Turndown {
+  id: string;
+  a: Pt;
+  b: Pt;
+  widthIn: number;
+  depthIn: number;
+}
+
+export interface ConcreteDesign {
+  columns: ConcreteColumn[];
+  beams: ConcreteBeam[];
+  slabs: ConcreteSlab[];
+  footings: Footing[];
+  turndowns: Turndown[];
+}
+
 export interface SiteDesign {
   /** Lot corners in plan feet, in order around the lot. */
   boundary: Pt[];

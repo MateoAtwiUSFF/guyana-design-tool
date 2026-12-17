@@ -184,6 +184,35 @@ export interface Settings {
     trimColors: string[];
   };
 
+  /** Concrete you draw (columns, beams, outside slabs, footings, turndowns) and the concrete takeoff. */
+  concrete: {
+    /** Ready-mix or site-mixed concrete, per cubic yard. */
+    concreteUsdPerYd3: number;
+    /** Placing, forms and finishing, per cubic yard. */
+    placingLaborUsdPerYd3: number;
+    /** Reinforcing steel, per pound. */
+    rebarUsdPerLb: number;
+    /** Cutting, bending and tying, per pound. */
+    rebarLaborUsdPerLb: number;
+    /** Length rebar is sold in, feet. */
+    rebarStockFt: number;
+    /** Extra for laps and waste, fraction (0.1 = 10%). */
+    rebarWaste: number;
+    /** Extra concrete for spillage and uneven ground, fraction. */
+    concreteWaste: number;
+    /** House slab thickness (slab-on-grade), inches. */
+    houseSlabIn: number;
+    /** The perimeter footing under the outside walls: width and depth, inches. */
+    perimeterFootingWidthIn: number;
+    perimeterFootingDepthIn: number;
+    /** Concrete block for the block-wall comparison: nominal face, inches (16 x 8). */
+    blockLengthIn: number;
+    blockHeightIn: number;
+    /** Wall thickness of the block (6 or 8 in), inches. */
+    blockThicknessIn: number;
+    blockWaste: number;
+  };
+
   /** For the "built with concrete block and concrete floors" comparison price. */
   concreteBlock: {
     /** Block wall with columns, belt beam and reinforcement, per sq ft of wall. */
@@ -385,6 +414,23 @@ export const DEFAULT_SETTINGS: Settings = {
   },
 
   // Placeholder starting values: confirm with Guyanese contractors.
+  concrete: {
+    concreteUsdPerYd3: 210,
+    placingLaborUsdPerYd3: 120,
+    rebarUsdPerLb: 0.75,
+    rebarLaborUsdPerLb: 0.35,
+    rebarStockFt: 30,
+    rebarWaste: 0.1,
+    concreteWaste: 0.05,
+    houseSlabIn: 4,
+    perimeterFootingWidthIn: 12,
+    perimeterFootingDepthIn: 18,
+    blockLengthIn: 16,
+    blockHeightIn: 8,
+    blockThicknessIn: 6,
+    blockWaste: 0.05,
+  },
+
   concreteBlock: {
     blockWallMaterialUsdPerSqft: 6.5,
     blockWallLaborUsdPerSqft: 4.5,

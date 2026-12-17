@@ -1,12 +1,13 @@
 // Edit the selected wall, opening, room or furniture.
 import { FURNITURE, ROOM_TYPES, furnitureSize } from '../model/catalog';
 import { uid } from '../model/factory';
+import { concreteOf, footingsUnderColumns, turndownsAlongEdges, wallTop } from '../model/concrete-edit';
 import { TREAD_MAX_FT, TREAD_MIN_FT, stairGeometry, treadOf } from '../model/levels';
 import { wallLength } from '../model/geometry';
 import type { Dir, DoorStyle, Porch, Room, RoomType, Stair, WindowStyle } from '../model/types';
 import { CATEGORY_LABELS, type CatalogCategory } from '../estimator/catalog';
 import { itemsOf } from '../estimator/specs';
-import { roomArea } from '../model/geometry';
+import { polygonArea, roomArea } from '../model/geometry';
 import { currentStory, useDesign, useEditMode } from '../state/design-store';
 import { useSettings } from '../state/settings-store';
 import { deleteFromStory } from './PlanEditor';
@@ -238,6 +239,94 @@ export function Inspector() {
         <p className="muted small">A roof on steel posts with a concrete parking slab. 12 × 20 ft fits one car; 20 × 20 ft fits two.</p>
       </>
     );
+  } else if (selection.kind === 'concrete') {
+    const cc = state.design.concrete;
+    const vol = (ft3: number) => <p className="muted small">{(ft3 / 27).toFixed(2)} yd³ ({(ft3 * 0.0283168).toFixed(2)} m³) of concrete. It is priced with its rebar in the estimate.</p>;
+    const tops = state.design.stories.map((_, i) => wallTop(state.design, i));
+    const updC = (fn: (c: NonNullable<typeof cc>) => void) => change((d) => fn(concreteOf(d)));
+    if (selection.item === 'column') {
+      const c = cc?.columns.find((x) => x.id === selection.id);
+      if (!c) return null;
+      const u = (fn: (t: NonNullable<typeof c>) => void) => updC((k) => fn(k.columns.find((x) => x.id === c.id)!));
+      body = (
+        <>
+          <h3>Concrete column</h3>
+          <div className="fields">
+            <Num label="Size in" value={c.sizeIn} step={1} min={6} onChange={(v) => u((t) => { t.sizeIn = Math.min(36, Math.max(6, v)); })} />
+            <Num label="Height ft" value={c.heightFt} step={0.5} min={1} onChange={(v) => u((t) => { t.heightFt = Math.max(1, v); })} />
+          </div>
+          <div className="row-btns">
+            {tops.map((h, i) => <button key={i} className={`btn ${Math.abs(c.heightFt - h) < 0.01 ? 'on' : ''}`} onClick={() => u((t) => { t.heightFt = h; })}>To top of floor {i + 1}</button>)}
+          </div>
+          <button className="btn" onClick={() => change((d) => { footingsUnderColumns(d); })}>Add a footing under it</button>
+          {vol((c.sizeIn / 12) ** 2 * c.heightFt)}
+        </>
+      );
+    } else if (selection.item === 'beam') {
+      const b = cc?.beams.find((x) => x.id === selection.id);
+      if (!b) return null;
+      const L = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y);
+      const u = (fn: (t: NonNullable<typeof b>) => void) => updC((k) => fn(k.beams.find((x) => x.id === b.id)!));
+      body = (
+        <>
+          <h3>Concrete beam · {ftIn(L)}</h3>
+          <div className="fields">
+            <Num label="Width in" value={b.widthIn} step={1} min={4} onChange={(v) => u((t) => { t.widthIn = Math.min(24, Math.max(4, v)); })} />
+            <Num label="Depth in" value={b.depthIn} step={1} min={4} onChange={(v) => u((t) => { t.depthIn = Math.min(36, Math.max(4, v)); })} />
+            <Num label="Top at ft" value={b.topFt} step={0.5} min={0} onChange={(v) => u((t) => { t.topFt = Math.max(0, v); })} />
+          </div>
+          <div className="row-btns">
+            {tops.map((h, i) => <button key={i} className={`btn ${Math.abs(b.topFt - h) < 0.01 ? 'on' : ''}`} onClick={() => u((t) => { t.topFt = h; })}>Top of floor {i + 1}</button>)}
+          </div>
+          {vol(L * (b.widthIn / 12) * (b.depthIn / 12))}
+        </>
+      );
+    } else if (selection.item === 'slab') {
+      const sl = cc?.slabs.find((x) => x.id === selection.id);
+      if (!sl) return null;
+      const area = polygonArea(sl.pts);
+      body = (
+        <>
+          <h3>Concrete slab · {Math.round(area)} sq ft</h3>
+          <div className="fields">
+            <Num label="Thickness in" value={sl.thicknessIn} step={0.5} min={3} onChange={(v) => updC((k) => { k.slabs.find((x) => x.id === sl.id)!.thicknessIn = Math.min(12, Math.max(3, v)); })} />
+          </div>
+          <button className="btn" onClick={() => change((d) => { turndownsAlongEdges(d, sl.id); })}>Turndowns along its edges</button>
+          <p className="muted small">4 in for paths and patios, 5–6 in where cars park. Drag to move it.</p>
+          {vol(area * (sl.thicknessIn / 12))}
+        </>
+      );
+    } else if (selection.item === 'footing') {
+      const f = cc?.footings.find((x) => x.id === selection.id);
+      if (!f) return null;
+      const u = (fn: (t: NonNullable<typeof f>) => void) => updC((k) => fn(k.footings.find((x) => x.id === f.id)!));
+      body = (
+        <>
+          <h3>Square footing</h3>
+          <div className="fields">
+            <Num label="Size ft" value={f.sizeFt} step={0.5} min={1} onChange={(v) => u((t) => { t.sizeFt = Math.min(10, Math.max(1, v)); })} />
+            <Num label="Depth in" value={f.depthIn} step={1} min={6} onChange={(v) => u((t) => { t.depthIn = Math.min(48, Math.max(6, v)); })} />
+          </div>
+          {vol(f.sizeFt * f.sizeFt * (f.depthIn / 12))}
+        </>
+      );
+    } else {
+      const t0 = cc?.turndowns.find((x) => x.id === selection.id);
+      if (!t0) return null;
+      const L = Math.hypot(t0.b.x - t0.a.x, t0.b.y - t0.a.y);
+      const u = (fn: (t: NonNullable<typeof t0>) => void) => updC((k) => fn(k.turndowns.find((x) => x.id === t0.id)!));
+      body = (
+        <>
+          <h3>Turndown · {ftIn(L)}</h3>
+          <div className="fields">
+            <Num label="Width in" value={t0.widthIn} step={1} min={6} onChange={(v) => u((t) => { t.widthIn = Math.min(36, Math.max(6, v)); })} />
+            <Num label="Depth in" value={t0.depthIn} step={1} min={8} onChange={(v) => u((t) => { t.depthIn = Math.min(48, Math.max(8, v)); })} />
+          </div>
+          <p className="muted small">The thickened edge of the slab. Turndowns you draw replace the standard perimeter footing in the price.</p>
+          {vol(L * (t0.widthIn / 12) * (t0.depthIn / 12))}
+        </>
+      );
+    }
   } else {
     const f = story.furniture.find((x) => x.id === selection.id);
     if (!f) return null;

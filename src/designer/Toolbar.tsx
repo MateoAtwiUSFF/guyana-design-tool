@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FURNITURE, FURNITURE_GROUPS, ROOM_TYPES, type FurnitureGroup } from '../model/catalog';
+import { CONCRETE_LABELS } from '../model/concrete-edit';
 import { furnitureSymbol, tintOf, type Part } from '../model/furniture-symbol';
 import type { FurnitureKind, RoomType } from '../model/types';
 import { type Tool, useDesign, useEditMode } from '../state/design-store';
@@ -9,7 +10,7 @@ const same = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 export function Toolbar() {
   const tool = useDesign((s) => s.tool);
   const setTool = useDesign((s) => s.setTool);
-  const [menu, setMenu] = useState<null | 'room' | 'furniture'>(null);
+  const [menu, setMenu] = useState<null | 'room' | 'furniture' | 'concrete' | 'foundation'>(null);
   const [group, setGroup] = useState<FurnitureGroup>(tool.kind === 'furniture' ? FURNITURE[tool.furniture].group : 'kitchen');
   const mode = useEditMode();
 
@@ -55,6 +56,19 @@ export function Toolbar() {
           </div>
         </div>
       )}
+      {(menu === 'concrete' || menu === 'foundation') && (
+        <div className="tool-menu cc-menu">
+          {(menu === 'concrete'
+            ? ([['column', '■', 'Column', 'Square concrete column'], ['beam', '▭', 'Beam', 'Concrete beam between two points'], ['slab', '▱', 'Slab', 'Patio, path, driveway or tank stand']] as const)
+            : ([['footing', '⬚', 'Footing', 'Square pad under a point'], ['turndown', '⊓', 'Turndown', 'Thickened edge along a slab']] as const)
+          ).map(([k, ico, label, sub]) => (
+            <button key={k} className={`furn-item ${tool.kind === 'concrete' && tool.item === k ? 'on' : ''}`} onClick={() => { setTool({ kind: 'concrete', item: k }); setMenu(null); }}>
+              <span className="cc-ico" aria-hidden>{ico}</span>
+              <span><b>{label}</b><br /><small>{sub}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
       {mode === 'simple' ? (
       <div className="toolbar" role="toolbar" aria-label="Drawing tools">
         {btn({ kind: 'select' }, '👆', 'Select')}
@@ -76,6 +90,14 @@ export function Toolbar() {
         {btn({ kind: 'stair' }, '🪜', 'Stairs')}
         {btn({ kind: 'carport' }, '🚗', 'Carport')}
         {btn({ kind: 'site' }, '📐', 'Land')}
+        <button className={`tool ${tool.kind === 'concrete' && ['column', 'beam', 'slab'].includes(tool.item) ? 'on' : ''}`} onClick={() => setMenu(menu === 'concrete' ? null : 'concrete')} aria-expanded={menu === 'concrete'}>
+          <span className="ico" aria-hidden>🧱</span>
+          <span className="lbl">{tool.kind === 'concrete' && ['column', 'beam', 'slab'].includes(tool.item) ? CONCRETE_LABELS[tool.item] : 'Concrete'} ▾</span>
+        </button>
+        <button className={`tool ${tool.kind === 'concrete' && ['footing', 'turndown'].includes(tool.item) ? 'on' : ''}`} onClick={() => setMenu(menu === 'foundation' ? null : 'foundation')} aria-expanded={menu === 'foundation'}>
+          <span className="ico" aria-hidden>⛏</span>
+          <span className="lbl">{tool.kind === 'concrete' && ['footing', 'turndown'].includes(tool.item) ? CONCRETE_LABELS[tool.item] : 'Foundation'} ▾</span>
+        </button>
 {furnish}
       </div>
       )}

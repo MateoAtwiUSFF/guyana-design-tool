@@ -11,6 +11,7 @@ import { Inspector } from './Inspector';
 import { SaveButton } from '../cloud/AccountControls';
 import { useAuth } from '../cloud/auth-store';
 import { ShareIcon } from '../ui/ShareIcon';
+import { ConcretePanel } from './ConcretePanel';
 import { EstimatePanel, FinishesPanel, LearnPanel, RoofPanel, SharePanel } from './panels';
 import { PlanEditor } from './PlanEditor';
 import { BomModal, SpecsPanel } from './SpecsPanel';
@@ -29,7 +30,7 @@ if (typeof window !== 'undefined') {
   }, { once: true });
 }
 
-type PanelId = 'cost' | 'specs' | 'roof' | 'finishes' | 'learn' | 'share';
+type PanelId = 'cost' | 'specs' | 'roof' | 'finishes' | 'learn' | 'share' | 'concrete';
 const PANELS: { id: PanelId; label: string; icon: React.ReactNode }[] = [
   { id: 'cost', label: 'Cost', icon: 'G$' },
   { id: 'specs', label: 'Finish', icon: '✨' },
@@ -106,6 +107,7 @@ export function Designer() {
       case 'finishes': return <FinishesPanel settings={settings} />;
       case 'learn': return <LearnPanel settings={settings} />;
       case 'share': return <SharePanel estimate={est} settings={settings} />;
+      case 'concrete': return <ConcretePanel settings={settings} />;
     }
   };
 
@@ -204,6 +206,12 @@ export function Designer() {
           <button className="ptab" onClick={() => setBomOpen(true)}>
             <span className="ico">📋</span>
             <span className="lbl">Materials</span>
+          </button>
+        )}
+        {mode === 'advanced' && (
+          <button className={`ptab ${shown === 'concrete' ? 'on' : ''}`} onClick={() => setPanel(panel === 'concrete' ? null : 'concrete')}>
+            <span className="ico">🧱</span>
+            <span className="lbl">Concrete</span>
           </button>
         )}
         {PANELS.map((p) => (

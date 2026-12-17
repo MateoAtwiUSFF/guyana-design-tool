@@ -347,6 +347,23 @@ function AdminEditor() {
             {n({ label: 'Raised piers labour', kind: 'usd', value: settings.foundation.raisedPiersLaborUsdPerSqft, onChange: (v) => u((s) => { s.foundation.raisedPiersLaborUsdPerSqft = v; }), help: 'per sq ft' })}
           </Card>
 
+          <Card title="Concrete and rebar" note="Used by the Concrete panel, sheet S-101 and the price of drawn columns, beams, slabs, footings and turndowns.">
+            {n({ label: 'Concrete', kind: 'usd', value: settings.concrete.concreteUsdPerYd3, onChange: (v) => u((s) => { s.concrete.concreteUsdPerYd3 = v; }), help: 'per cubic yard' })}
+            {n({ label: 'Placing labour', kind: 'usd', value: settings.concrete.placingLaborUsdPerYd3, onChange: (v) => u((s) => { s.concrete.placingLaborUsdPerYd3 = v; }), help: 'per cubic yard' })}
+            {n({ label: 'Rebar', kind: 'usd', value: settings.concrete.rebarUsdPerLb, onChange: (v) => u((s) => { s.concrete.rebarUsdPerLb = v; }), help: 'per lb' })}
+            {n({ label: 'Rebar labour', kind: 'usd', value: settings.concrete.rebarLaborUsdPerLb, onChange: (v) => u((s) => { s.concrete.rebarLaborUsdPerLb = v; }), help: 'per lb' })}
+            {n({ label: 'Rebar stock length', kind: 'ft', value: settings.concrete.rebarStockFt, onChange: (v) => u((s) => { s.concrete.rebarStockFt = v; }) })}
+            {n({ label: 'Rebar waste and laps', kind: 'pct', value: settings.concrete.rebarWaste, onChange: (v) => u((s) => { s.concrete.rebarWaste = v; }) })}
+            {n({ label: 'Concrete waste', kind: 'pct', value: settings.concrete.concreteWaste, onChange: (v) => u((s) => { s.concrete.concreteWaste = v; }) })}
+            {n({ label: 'House slab thickness', kind: 'in', value: settings.concrete.houseSlabIn, onChange: (v) => u((s) => { s.concrete.houseSlabIn = v; }) })}
+            {n({ label: 'Perimeter footing width', kind: 'in', value: settings.concrete.perimeterFootingWidthIn, onChange: (v) => u((s) => { s.concrete.perimeterFootingWidthIn = v; }) })}
+            {n({ label: 'Perimeter footing depth', kind: 'in', value: settings.concrete.perimeterFootingDepthIn, onChange: (v) => u((s) => { s.concrete.perimeterFootingDepthIn = v; }) })}
+            {n({ label: 'Block length', kind: 'in', value: settings.concrete.blockLengthIn, onChange: (v) => u((s) => { s.concrete.blockLengthIn = v; }), help: 'for the block comparison' })}
+            {n({ label: 'Block height', kind: 'in', value: settings.concrete.blockHeightIn, onChange: (v) => u((s) => { s.concrete.blockHeightIn = v; }) })}
+            {n({ label: 'Block thickness', kind: 'in', value: settings.concrete.blockThicknessIn, onChange: (v) => u((s) => { s.concrete.blockThicknessIn = v; }) })}
+            {n({ label: 'Block waste', kind: 'pct', value: settings.concrete.blockWaste, onChange: (v) => u((s) => { s.concrete.blockWaste = v; }) })}
+          </Card>
+
           <Card title="Price database" note="Every material the takeoff can put on a surface. Material price is per purchase unit; labour is per sq ft (or each). 'Covers' is how many sq ft one purchase unit covers (1 when priced per sq ft). Siding and roofing options here are what clients choose from.">
             <PriceDatabase rate={rate} />
             <Text label="Trim colours (comma separated)" value={settings.finishes.trimColors.join(', ')} onChange={(v) => u((s) => { s.finishes.trimColors = v.split(',').map((x) => x.trim()).filter(Boolean); })} />

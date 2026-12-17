@@ -23,6 +23,7 @@ import { monoSlope, roofTypeName, sideOverhangs } from '../model/roof';
 import type { Design, PlanSide, Story } from '../model/types';
 import { type Money, ZERO, sum, usd } from './money';
 import { buyFor } from './catalog';
+import { concreteTakeoff, drawnConcreteCost } from './concrete';
 import type { Settings } from './settings';
 import { roofingItem, trimOf } from './specs';
 import { type BuyInfo, surfaceLines } from './surfaces';
@@ -417,11 +418,23 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
       explain: 'Concrete piers that lift the house off the ground, common in Guyana for flooding and airflow.',
     });
   }
-  foundationLines.push({
+  // Turndowns the user drew replace the standard perimeter footing.
+  if (!d.concrete?.turndowns?.length) foundationLines.push({
     id: 'footing', label: 'Perimeter footing', qty: r1(groundPerim), unit: 'lft',
     ...perUnit(groundPerim, fd.footingMaterialUsdPerLft, fd.footingLaborUsdPerLft),
     explain: 'Thickened edge / strip footing under the exterior walls.',
   });
+  // Concrete the user drew: priced by volume of concrete and weight of rebar.
+  for (const p of concreteTakeoff(settings, d).parts) {
+    for (const it of p.items.filter((x) => x.drawn)) {
+      const cost = drawnConcreteCost(settings, it);
+      foundationLines.push({
+        id: `concrete-${it.id}`, label: it.label, qty: Math.round(it.yd3 * 100) / 100, unit: 'yd³',
+        materialUsd: usd(cost.materialUsd), laborUsd: usd(cost.laborUsd),
+        explain: `${it.detail}. Concrete with its reinforcing steel, forms and labour.`,
+      });
+    }
+  }
 
   // ── OTHER ──────────────────────────────────────────────────────────────
   const otherLines: EstimateLine[] = [];

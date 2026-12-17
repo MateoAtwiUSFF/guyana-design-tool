@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { ROOM_TYPES, furnitureSize } from '../model/catalog';
 import { furnitureSolids } from '../model/furniture-3d';
 import { Framing3D } from './Framing3D';
+import { Concrete3D } from './Concrete3D';
+import { pierPositions } from '../model/levels';
 import { DEFAULT_COVER } from '../model/factory';
 import { type ExposedRect, exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, roomPolygon, shedHighSide, storyBounds, wallLength } from '../model/geometry';
 import type { Design, Furniture, Opening, Pt, Room, Story, Wall } from '../model/types';
@@ -47,6 +49,7 @@ export function House3D({ design: raw, cutaway, showRoof, framing = false }: Pro
           (cutaway == null || i < cutaway) && <LowerCoverMeshes key={s.id} design={design} story={s} upper={design.stories[i + 1]!} index={i} />
         ))}
       <Extras3D design={design} visibleStories={visible} />
+      <Concrete3D design={design} />
       {showRoof && !framing && cutaway == null && top && <Roof design={design} story={top} topY={topY} />}
     </group>
   );
@@ -320,25 +323,18 @@ function Railings({ rect, sides, y, color }: { rect: { x: number; y: number; w: 
 
 function Piers({ design }: { design: Design }) {
   const s = design.stories[0];
-  const b = s && storyBounds(s);
-  if (!b) return null;
-  const nx = Math.max(2, Math.round(b.width / 8) + 1);
-  const nz = Math.max(2, Math.round(b.depth / 8) + 1);
+  if (!s) return null;
   const h = RAISED_FT - SLAB_FT;
-  const out = [];
-  for (let i = 0; i < nx; i++)
-    for (let j = 0; j < nz; j++) {
-      if (i > 0 && i < nx - 1 && j > 0 && j < nz - 1 && (i + j) % 2) continue;
-      const x = b.minX + (b.width * i) / (nx - 1);
-      const z = b.minY + (b.depth * j) / (nz - 1);
-      out.push(
-        <mesh key={`${i}-${j}`} position={[x, h / 2, z]} castShadow>
+  return (
+    <group>
+      {pierPositions(s).map((p, i) => (
+        <mesh key={i} position={[p.x, h / 2, p.y]} castShadow>
           <boxGeometry args={[0.8, h, 0.8]} />
           <meshStandardMaterial color="#b9b4ab" roughness={0.95} />
-        </mesh>,
-      );
-    }
-  return <group>{out}</group>;
+        </mesh>
+      ))}
+    </group>
+  );
 }
 
 function FurnitureMesh({ f, y0 }: { f: Furniture; y0: number }) {

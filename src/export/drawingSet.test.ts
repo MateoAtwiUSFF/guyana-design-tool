@@ -14,9 +14,9 @@ describe('drawing set', () => {
     it(`builds a full set for ${t.name}`, () => {
       const d = t.build();
       const doc = buildDrawingSet(d, S, estimate(S, d), null);
+      // cover + site plan + one plan per floor + 2 elevation sheets + schedules + foundation
       const floors = d.stories.filter((s) => s.walls.length).length;
-      // cover + site plan + one plan per floor + 2 elevation sheets + schedules
-      expect(doc.getNumberOfPages()).toBe(2 + floors + 3);
+      expect(doc.getNumberOfPages()).toBe(2 + floors + 4);
       expect(doc.output('arraybuffer').byteLength).toBeGreaterThan(10000);
     });
   }

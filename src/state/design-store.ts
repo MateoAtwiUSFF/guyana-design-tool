@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { applySimpleRules, roomsFromWalls } from '../model/faces';
 import { emptyStory, newDesign } from '../model/factory';
 import type { TrimTier } from '../estimator/catalog';
+import type { ConcreteKind } from '../model/concrete-edit';
 import type { Design, FurnitureKind, OpeningKind, RoomType } from '../model/types';
 
 const KEY = 'gdt.design.v1';
@@ -19,7 +20,9 @@ export type Tool =
   | { kind: 'stair' }
   | { kind: 'carport' }
   /** Advanced: draw or adjust the land boundary. */
-  | { kind: 'site' };
+  | { kind: 'site' }
+  /** Advanced: concrete columns, beams, outside slabs, footings and turndowns. */
+  | { kind: 'concrete'; item: ConcreteKind };
 
 export type Selection =
   | { kind: 'wall'; id: string }
@@ -29,6 +32,7 @@ export type Selection =
   | { kind: 'porch'; id: string }
   | { kind: 'stair'; id: string }
   | { kind: 'carport'; id: string }
+  | { kind: 'concrete'; item: ConcreteKind; id: string }
   | null;
 
 export type ViewMode = '2d' | '3d';

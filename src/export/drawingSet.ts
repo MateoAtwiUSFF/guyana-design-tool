@@ -4,6 +4,7 @@
 //   A-101.. floor plans, one per floor, dimensioned, with door/window marks
 //   A-201 front and rear elevations, A-202 left and right elevations
 //   A-301 roof plan and door / window / room schedules
+//   S-101 foundation plan with the concrete and rebar takeoff
 // Every sheet has a title block down the right side.
 import { jsPDF } from 'jspdf';
 import type { Estimate } from '../estimator/estimate';
@@ -15,7 +16,9 @@ import { furnitureSymbol, tintOf } from '../model/furniture-symbol';
 import {
   type Bounds, boundsOf, columnPositions, exposedRects, footprintPolygon, openingsOnWall, pointAlong, porchSides, roomArea, roomCenter, storyBounds, wallLength,
 } from '../model/geometry';
-import { RAISED_FT, SLAB_FT, stairGeometry, storyElevation } from '../model/levels';
+import { RAISED_FT, SLAB_FT, pierPositions, stairGeometry, storyElevation } from '../model/levels';
+import { concreteTakeoff } from '../estimator/concrete';
+import { beamStory, columnOnStory } from '../model/concrete-edit';
 import { doorSymbol } from '../model/door-symbol';
 import { monoEnds, monoPoint, monoSlope, PLAN_SIDES, roofTypeName, sideOverhangs } from '../model/roof';
 import { boundaryEdges, buildingOutsideLot, isAutoSite, setbacks, siteBoundary, siteStats } from '../model/site';
@@ -181,6 +184,7 @@ const planExtents = (design: Design, story: Story, si: number): Bounds | null =>
   const pts: Pt[] = story.walls.flatMap((w) => [w.a, w.b]);
   for (const p of story.porches ?? []) pts.push({ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h });
   if (si === 0) for (const p of design.carports ?? []) pts.push({ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h });
+  if (si === 0) for (const sl of design.concrete?.slabs ?? []) pts.push(...sl.pts);
   for (const s of design.stairs ?? []) {
     if (s.from < 0 ? si !== 0 : s.from !== si && s.from + 1 !== si) continue;
     const r = stairGeometry(design, s).rect;
@@ -203,6 +207,19 @@ const floorPlanSheet = (c: Ctx, si: number, number: string, marks: Map<Opening, 
   const ox = AREA.x + (AREA.w - (ext.width + pad * 2) * k) / 2 + pad * k;
   const oy = AREA.y + (AREA.h - 40 - (ext.depth + pad * 2) * k) / 2 + pad * k;
   const P = (p: Pt): Pt => ({ x: ox + (p.x - ext.minX) * k, y: oy + (p.y - ext.minY) * k });
+
+  // Outside concrete slabs on the ground floor.
+  if (si === 0 && design.concrete?.slabs?.length) {
+    doc.setFillColor(236, 234, 229);
+    doc.setDrawColor(130, 130, 130);
+    lw(c, 0.5);
+    for (const sl of design.concrete.slabs) {
+      poly(c, [...sl.pts, sl.pts[0]!].map(P), 'FD');
+      const m = P({ x: sl.pts.reduce((a, q) => a + q.x, 0) / sl.pts.length, y: sl.pts.reduce((a, q) => a + q.y, 0) / sl.pts.length });
+      text(c, `CONCRETE ${sl.thicknessIn}"`, m.x, m.y + 2, 6.5, { align: 'center' });
+    }
+    doc.setDrawColor(0, 0, 0);
+  }
 
   // Furniture and fixtures, light, under the room names.
   doc.setDrawColor(150, 150, 150);
@@ -329,6 +346,23 @@ const floorPlanSheet = (c: Ctx, si: number, number: string, marks: Map<Opening, 
         }
         text(c, mark, m.x, m.y + 2, 5.5, { align: 'center', bold: true });
       }
+    }
+  }
+
+  // Concrete columns (solid) and beams overhead (long dashes).
+  const cc = design.concrete;
+  if (cc) {
+    dashed(c, true, [8, 2]);
+    lw(c, 0.5);
+    for (const bm of (cc.beams ?? []).filter((x) => beamStory(design, x.topFt) === si)) {
+      poly(c, [...bandPts(bm.a, bm.b, bm.widthIn / 12), bandPts(bm.a, bm.b, bm.widthIn / 12)[0]!].map(P));
+    }
+    dashed(c, false);
+    doc.setFillColor(60, 60, 60);
+    for (const col of (cc.columns ?? []).filter((x) => columnOnStory(design, x.heightFt, si))) {
+      const h = col.sizeIn / 24;
+      const a = P({ x: col.x - h, y: col.y - h });
+      doc.rect(a.x, a.y, 2 * h * k, 2 * h * k, 'F');
     }
   }
 
@@ -546,6 +580,150 @@ const siteSheet = (c: Ctx, number: string) => {
 
   viewTitle(c, 1, 'Site plan', scaleLabel, AREA.x, AREA.y + AREA.h - 18);
   titleBlock(c, number, 'Site plan', scaleLabel);
+};
+
+// ── Foundation and concrete ──────────────────────────────────────────────
+/** A band of `wFt` along a segment, as four corners. */
+const bandPts = (a: Pt, b: Pt, wFt: number): Pt[] => {
+  const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const nx = (-(b.y - a.y) / L) * (wFt / 2), ny = ((b.x - a.x) / L) * (wFt / 2);
+  return [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x - nx, y: a.y - ny }];
+};
+
+const foundationSheet = (c: Ctx, number: string) => {
+  const { doc, design, settings } = c;
+  const ground = design.stories[0];
+  const cc = design.concrete;
+  const t = concreteTakeoff(settings, design);
+  const pts: Pt[] = [...(ground?.walls.flatMap((w) => [w.a, w.b]) ?? [])];
+  for (const p of ground?.porches ?? []) pts.push({ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h });
+  for (const p of design.carports ?? []) pts.push({ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h });
+  for (const sl of cc?.slabs ?? []) pts.push(...sl.pts);
+  for (const col of cc?.columns ?? []) pts.push({ x: col.x, y: col.y });
+  for (const f of cc?.footings ?? []) pts.push({ x: f.x - f.sizeFt / 2, y: f.y - f.sizeFt / 2 }, { x: f.x + f.sizeFt / 2, y: f.y + f.sizeFt / 2 });
+  const b = boundsOf(pts);
+  if (!b) return;
+  const dataW = 230;
+  const box = { x: AREA.x, y: AREA.y, w: AREA.w - dataW - 16, h: AREA.h - 40 };
+  const pad = 6;
+  const [k, scaleLabel] = pickScale(b.width + pad * 2, b.depth + pad * 2, box.w, box.h);
+  const ox = box.x + (box.w - (b.width + pad * 2) * k) / 2 + pad * k;
+  const oy = box.y + (box.h - (b.depth + pad * 2) * k) / 2 + pad * k;
+  const P = (p: Pt): Pt => ({ x: ox + (p.x - b.minX) * k, y: oy + (p.y - b.minY) * k });
+  const closed = (q: Pt[]) => [...q, q[0]!].map(P);
+
+  // Slabs: the house slab, porch and carport slabs, outside slabs (light fill).
+  doc.setFillColor(232, 230, 225);
+  doc.setDrawColor(120, 120, 120);
+  lw(c, 0.6);
+  if (ground && design.foundation === 'slab') {
+    const fp = footprintPolygon(ground);
+    if (fp) poly(c, closed(fp), 'FD');
+    for (const p of ground.porches ?? []) poly(c, closed([{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y }, { x: p.x + p.w, y: p.y + p.h }, { x: p.x, y: p.y + p.h }]), 'FD');
+  }
+  if (settings.carports.slabMaterialUsdPerSqft > 0) for (const p of design.carports ?? []) poly(c, closed([{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y }, { x: p.x + p.w, y: p.y + p.h }, { x: p.x, y: p.y + p.h }]), 'FD');
+  (cc?.slabs ?? []).forEach((sl) => {
+    poly(c, closed(sl.pts), 'FD');
+    const m = P({ x: sl.pts.reduce((a, q) => a + q.x, 0) / sl.pts.length, y: sl.pts.reduce((a, q) => a + q.y, 0) / sl.pts.length });
+    text(c, `${sl.thicknessIn}" SLAB`, m.x, m.y + 2, 6.5, { align: 'center', bold: true });
+  });
+  if (ground && design.foundation === 'slab') {
+    const ctr = storyBounds(ground);
+    if (ctr) { const m = P({ x: ctr.minX + ctr.width / 2, y: ctr.minY + ctr.depth / 2 }); text(c, `${settings.concrete.houseSlabIn}" SLAB ON GRADE`, m.x, m.y, 7.5, { align: 'center', bold: true }); text(c, '#3 @ 12" EACH WAY', m.x, m.y + 9, 6.5, { align: 'center' }); }
+  }
+  doc.setDrawColor(0, 0, 0);
+
+  // Walls above, for reference: thin lines.
+  doc.setDrawColor(150, 150, 150);
+  lw(c, 0.5);
+  for (const w of ground?.walls ?? []) { const a = P(w.a), e = P(w.b); doc.line(a.x, a.y, e.x, e.y); }
+  doc.setDrawColor(0, 0, 0);
+
+  // Footings below ground: dashed.
+  dashed(c, true, [4, 2]);
+  lw(c, 0.8);
+  const turndowns = cc?.turndowns ?? [];
+  if (ground && !turndowns.length && design.foundation === 'slab') {
+    for (const w of ground.walls.filter((x) => x.exterior)) poly(c, closed(bandPts(w.a, w.b, settings.concrete.perimeterFootingWidthIn / 12)));
+  }
+  for (const td of turndowns) poly(c, closed(bandPts(td.a, td.b, td.widthIn / 12)));
+  (cc?.footings ?? []).forEach((f, i) => {
+    const a = P({ x: f.x - f.sizeFt / 2, y: f.y - f.sizeFt / 2 });
+    doc.rect(a.x, a.y, f.sizeFt * k, f.sizeFt * k);
+    dashed(c, false);
+    text(c, `F${i + 1}`, a.x + f.sizeFt * k + 2, a.y - 1, 6.5, { bold: true });
+    dashed(c, true, [4, 2]);
+  });
+  const piers = design.foundation === 'raised' && ground ? pierPositions(ground) : [];
+  for (const p of piers) { const a = P({ x: p.x - 1.25, y: p.y - 1.25 }); doc.rect(a.x, a.y, 2.5 * k, 2.5 * k); }
+  dashed(c, false);
+
+  // Columns and piers: solid.
+  doc.setFillColor(60, 60, 60);
+  for (const p of piers) { const a = P({ x: p.x - 0.5, y: p.y - 0.5 }); doc.rect(a.x, a.y, k, k, 'F'); }
+  (cc?.columns ?? []).forEach((col, i) => {
+    const h = col.sizeIn / 24;
+    const a = P({ x: col.x - h, y: col.y - h });
+    doc.rect(a.x, a.y, 2 * h * k, 2 * h * k, 'F');
+    text(c, `C${i + 1}`, a.x + 2 * h * k + 2, a.y + 2 * h * k + 7, 6.5, { bold: true });
+  });
+  // Beams above: long dashes.
+  dashed(c, true, [8, 2]);
+  lw(c, 0.5);
+  (cc?.beams ?? []).forEach((bm) => poly(c, closed(bandPts(bm.a, bm.b, bm.widthIn / 12))));
+  dashed(c, false);
+
+  // ── Data column ──
+  const dx = AREA.x + AREA.w - dataW;
+  let y = AREA.y + 10;
+  const row = (l: string, r: string, bold = false) => {
+    text(c, l, dx, y, 7.2, { bold });
+    text(c, r, dx + dataW, y, 7.2, { align: 'right', bold });
+    y += 10;
+  };
+  text(c, 'CONCRETE AND REBAR', dx, y, 10, { bold: true });
+  y += 14;
+  text(c, 'Part', dx, y, 6.5, { bold: true }); text(c, 'Concrete / rebar', dx + dataW, y, 6.5, { align: 'right', bold: true });
+  y += 4; lw(c, 0.4); doc.line(dx, y, dx + dataW, y); y += 9;
+  for (const p of t.parts) {
+    row(p.label, p.id === 'walls' ? 'Steel frame, none' : `${p.yd3.toFixed(2)} yd³ / ${Math.round(p.rebarLb)} lb`, true);
+    for (const it of p.items) {
+      const lines = doc.splitTextToSize(`${it.label}: ${it.detail}`, dataW - 60) as string[];
+      lines.forEach((l, i) => { text(c, l, dx + 6, y + i * 8, 6.3); });
+      text(c, `${it.yd3.toFixed(2)} yd³`, dx + dataW, y, 6.3, { align: 'right' });
+      y += lines.length * 8 + 2;
+    }
+  }
+  lw(c, 0.4); doc.line(dx, y - 4, dx + dataW, y - 4); y += 4;
+  row(`Total concrete (+${Math.round(settings.concrete.concreteWaste * 100)}%)`, `${t.yd3.toFixed(1)} yd³  (${t.m3.toFixed(1)} m³)`, true);
+  row('Total rebar', `${Math.round(t.rebarLb)} lb  (${Math.round(t.rebarKg)} kg)`, true);
+  for (const bar of t.bars) row(`  ${bar.size} bars, ${settings.concrete.rebarStockFt} ft lengths`, `${bar.lengths}`);
+  y += 8;
+  text(c, 'IF THE WALLS WERE CONCRETE BLOCK', dx, y, 9, { bold: true });
+  y += 13;
+  row(`Blocks ${settings.concrete.blockThicknessIn}"×${settings.concrete.blockHeightIn}"×${settings.concrete.blockLengthIn}"`, `${t.block.blocks.toLocaleString()}`);
+  row('Cement for mortar (94 lb bags)', `${t.block.mortarBags}`);
+  for (const it of t.block.items) row(`${it.label}`, `${it.yd3.toFixed(2)} yd³`);
+  row('Extra rebar', `${Math.round(t.block.rebarLb)} lb`);
+  y += 8;
+  text(c, 'LEGEND', dx, y, 9, { bold: true });
+  y += 12;
+  doc.setFillColor(232, 230, 225); lw(c, 0.6); doc.rect(dx, y - 7, 26, 7, 'FD'); text(c, 'Concrete slab', dx + 34, y, 7); y += 11;
+  dashed(c, true, [4, 2]); doc.rect(dx, y - 7, 26, 7); dashed(c, false); text(c, 'Footing or turndown (below ground)', dx + 34, y, 7); y += 11;
+  doc.setFillColor(60, 60, 60); doc.rect(dx + 9, y - 8, 8, 8, 'F'); text(c, 'Concrete column or pier', dx + 34, y, 7); y += 11;
+  dashed(c, true, [8, 2]); doc.rect(dx, y - 7, 26, 7); dashed(c, false); text(c, 'Concrete beam (above)', dx + 34, y, 7); y += 14;
+  const notes = [
+    'Quantities are estimates for budgeting. Footing sizes, slab thickness and reinforcement to be confirmed by a structural engineer for the site soil.',
+    'Concrete 3000 psi (20 MPa) minimum at 28 days. 3 in cover to rebar in footings, 1.5 in in columns and beams.',
+  ];
+  for (const n of notes) {
+    const lines = doc.splitTextToSize(n, dataW) as string[];
+    lines.forEach((l, i) => text(c, l, dx, y + i * 8.5, 6.6));
+    y += lines.length * 8.5 + 5;
+  }
+
+  viewTitle(c, 1, 'Foundation plan', scaleLabel, AREA.x, AREA.y + AREA.h - 18);
+  titleBlock(c, number, 'Foundation and concrete', scaleLabel);
 };
 
 // ── Elevations ───────────────────────────────────────────────────────────
@@ -983,6 +1161,7 @@ export const buildDrawingSet = (design: Design, settings: Settings, estimate: Es
     { number: 'A-201', title: 'Front and rear elevations' },
     { number: 'A-202', title: 'Left and right elevations' },
     { number: 'A-301', title: 'Schedules and roof plan' },
+    { number: 'S-101', title: 'Foundation plan, concrete and rebar' },
   ];
   const c: Ctx = { doc, design, settings, estimate, date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), sheets };
   doc.setProperties({ title: `${design.name} drawings`, creator: 'House Designer, guyanaframe.com' });
@@ -997,6 +1176,8 @@ export const buildDrawingSet = (design: Design, settings: Settings, estimate: Es
   elevationSheet(c, ['left', 'right'], 'A-202', 1);
   doc.addPage();
   schedulesSheet(c, 'A-301');
+  doc.addPage();
+  foundationSheet(c, 'S-101');
   return doc;
 };
 

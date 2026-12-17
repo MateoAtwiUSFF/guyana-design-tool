@@ -41,6 +41,9 @@ type Drag =
   | { kind: 'concreteMove'; item: ConcreteKind; id: string; last: Pt }
   | null;
 
+/** Drags that move something already placed (they wait for a real drag on touch). */
+const MOVES = new Set<string>(['endpoint', 'furniture', 'roomMove', 'move', 'opening', 'sitePoint', 'concreteMove']);
+
 const projectOnWall = (p: Pt, w: Wall) => {
   const L = wallLength(w) || 1;
   const t = ((p.x - w.a.x) * (w.b.x - w.a.x) + (p.y - w.a.y) * (w.b.y - w.a.y)) / (L * L);
@@ -75,6 +78,7 @@ export function PlanEditor() {
   const [cursor, setCursor] = useState<Pt | null>(null);
   const pointers = useRef(new Map<number, Pt>());
   const pinch = useRef<{ d: number; mid: Pt; vb: ViewBox } | null>(null);
+  const downAt = useRef<{ x: number; y: number; live: boolean } | null>(null);
 
   useEffect(() => {
     const el = svgRef.current;
@@ -208,7 +212,7 @@ export function PlanEditor() {
   const visibleCarports = storyIndex === 0 ? design.carports ?? [] : [];
 
   const hitTest = (p: Pt) => {
-    const tol = 12 / vb.scale;
+    const tol = (coarse ? 22 : 12) / vb.scale;
     for (const o of story.openings) {
       const w = story.walls.find((x) => x.id === o.wallId);
       if (w && dist(pointAlong(w, o.offsetFt), p) < Math.max(tol, o.widthFt / 2)) return { kind: 'opening' as const, id: o.id };
@@ -265,6 +269,7 @@ export function PlanEditor() {
       return;
     }
     if (pointers.current.size > 2) return;
+    downAt.current = { x: e.clientX, y: e.clientY, live: false };
     const raw = toPlan(e.clientX, e.clientY);
 
     switch (tool.kind) {
@@ -317,8 +322,12 @@ export function PlanEditor() {
         return;
       }
       case 'opening': {
-        const nw = nearestWall(story, raw, 24 / vb.scale);
-        if (!nw) return;
+        const nw = nearestWall(story, raw, (coarse ? 32 : 24) / vb.scale);
+        if (!nw) {
+          // Missed every wall: let the finger move the plan instead.
+          setDrag({ kind: 'pan', start: { x: e.clientX, y: e.clientY }, vb });
+          return;
+        }
         const def =
           tool.opening === 'window' ? OPENING_DEFAULTS.window : nw.wall.exterior ? OPENING_DEFAULTS.door : OPENING_DEFAULTS.interiorDoor;
         const L = wallLength(nw.wall);
@@ -419,6 +428,11 @@ export function PlanEditor() {
     const raw = toPlan(e.clientX, e.clientY);
     if (drawsChain && !drag) setCursor(chainSnap(raw));
     if (!drag) return;
+    // On touch, a tap that wobbles a few pixels must not nudge what it selected.
+    if (coarse && downAt.current && !downAt.current.live && MOVES.has(drag.kind)) {
+      if (Math.hypot(e.clientX - downAt.current.x, e.clientY - downAt.current.y) < 10) return;
+      downAt.current.live = true;
+    }
     switch (drag.kind) {
       case 'pan':
         setVb({
@@ -697,7 +711,7 @@ export function PlanEditor() {
           {selection?.kind === 'wall' &&
             (() => {
               const w = story.walls.find((x) => x.id === selection.id);
-              return w ? [w.a, w.b].map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={9 * px} className="handle" strokeWidth={2 * px} />) : null;
+              return w ? [w.a, w.b].map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={(coarse ? 13 : 9) * px} className="handle" strokeWidth={2 * px} />) : null;
             })()}
           {/* in-progress drawing */}
           {drawsChain && chain.length > 0 && (

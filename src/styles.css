@@ -553,3 +553,9 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .panel-tabs::-webkit-scrollbar { display: none; }
 .panel-tabs .total-pill, .panel-tabs .ptab { flex: none; }
 .topbar, .top-actions { min-width: 0; }
+
+/* Phones: a long press on the plan or the controls must not pop up the text
+   selection menu (Copy / Look Up / Translate) or the magnifier. Text fields
+   stay selectable. */
+.app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.app input, .app textarea, .app select, .app [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

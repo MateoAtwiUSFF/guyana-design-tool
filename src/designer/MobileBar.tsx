@@ -1,3 +1,4 @@
+import { MousePointer2, Plus, SlidersHorizontal } from 'lucide-react';
 // Phones: one bar at the bottom (Select, the tool in hand, Design, price) and
 // a drawer that slides up with everything that can be placed, grouped in tabs.
 // The floor switcher floats on the plan instead of taking a row.
@@ -27,7 +28,11 @@ export function MobileBar({ totalLabel, onCost, costOn, items, onOpenDrawer }: {
   const mode = useEditMode();
   const [tab, setTab] = useState<Tab | null>(null);
   const [group, setGroup] = useState<FurnitureGroup>(tool.kind === 'furniture' ? FURNITURE[tool.furniture].group : 'kitchen');
-  const drag = useSheetDrag((vh) => [Math.min(vh * 0.62, Math.max(252, vh * 0.36)), vh * 0.72], 0, () => setTab(null));
+  // Leave room for three rows of advanced tools and the furniture filters.
+  const compactHeight = tab === 'furniture' || (tab === 'build' && mode === 'advanced') ? 330 : 252;
+  const drag = useSheetDrag((vh) => [
+    Math.min(vh * 0.62, Math.max(compactHeight, vh * 0.36)), vh * 0.72,
+  ], 0, () => setTab(null));
 
   const open = (t: Tab) => {
     if (tab === t) { setTab(null); return; }
@@ -118,20 +123,15 @@ export function MobileBar({ totalLabel, onCost, costOn, items, onOpenDrawer }: {
           pick({ kind: 'select' });
           if (keep) useDesign.getState().select(keep);
         }}>
-          <svg aria-hidden width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-            <path d="M4 3l16 9-7 1 4 7-3 1.5-4-7-4 5z" />
-          </svg>
+          <MousePointer2 aria-hidden size={22} />
           <span className="lbl">Select</span>
         </button>
         <button className={`mbtn mbtn-tool ${(adding || (!tab && activeTool)) ? 'on' : ''}`} onClick={() => adding ? setTab(null) : open(tool.kind === 'furniture' ? 'furniture' : tool.kind === 'concrete' ? 'concrete' : 'build')} aria-expanded={adding}>
-          <span className="ico" aria-hidden>{activeTool ? inHand.icon : '＋'}</span>
+          <span className="ico" aria-hidden>{activeTool ? inHand.icon : <Plus />}</span>
           <span className="lbl">{activeTool ? inHand.label : 'Add ▴'}</span>
         </button>
         <button className={`mbtn ${tab === 'design' || items.some((i) => i.on) ? 'on' : ''}`} onClick={() => open('design')} aria-expanded={tab === 'design'}>
-          <svg aria-hidden width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
-            <circle cx="8.5" cy="7" r="2.5" /><circle cx="15.5" cy="17" r="2.5" />
-          </svg>
+          <SlidersHorizontal aria-hidden size={22} />
           <span className="lbl">Design ▴</span>
         </button>
         <button className={`total-pill ${costOn ? 'on' : ''}`} onClick={() => { setTab(null); onCost(); }}>

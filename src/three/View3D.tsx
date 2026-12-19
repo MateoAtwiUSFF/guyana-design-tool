@@ -1,3 +1,4 @@
+import { Video } from 'lucide-react';
 // The 3D view: orbit with a finger or mouse, look inside, and record a
 // fly-around video for TikTok / Facebook.
 import { ContactShadows, OrbitControls, Sky } from '@react-three/drei';
@@ -46,6 +47,10 @@ export function View3D({ design, bare }: Props) {
   const { c, r, h } = useMemo(() => centerOf(design), [design]);
   const duration = 10;
 
+  useEffect(() => () => {
+    if (videoUrl) URL.revokeObjectURL(videoUrl.url);
+  }, [videoUrl]);
+
   const startRecording = async () => {
     const canvas = canvasEl.current;
     if (!canvas) return;
@@ -58,12 +63,18 @@ export function View3D({ design, bare }: Props) {
     setCutaway(null);
     setShowRoof(true);
     setRecording({ progress: 0 });
-    // Let the frame resize to the video shape before recording.
-    await new Promise((res) => setTimeout(res, 400));
-    flyT.current = 0;
     try {
+      // Wait for the WebGL buffer itself to match the portrait layout.
+      const deadline = performance.now() + 4000;
+      do {
+        await new Promise(requestAnimationFrame);
+        if (performance.now() > deadline) throw new Error('Canvas resize timed out');
+      } while (vertical && Math.abs(canvas.width / canvas.height - 9 / 16) > 0.005);
+      flyT.current = 0;
       const blob = await recordCanvas(canvas, fmt.mime, duration * 1000, (p) => setRecording({ progress: p }));
       setVideoUrl({ url: URL.createObjectURL(blob), ext: fmt.ext });
+    } catch {
+      alert('Could not record this view. Please try again or switch browsers.');
     } finally {
       flyT.current = null;
       setRecording(null);
@@ -75,7 +86,8 @@ export function View3D({ design, bare }: Props) {
       <div className="view3d-stage">
         <Canvas
           shadows
-          dpr={[1, 2]}
+          frameloop={recording ? 'always' : 'demand'}
+          dpr={[1, bare || recording ? 2 : 1.5]}
           camera={{ position: [c.x + r * 0.8, h + r * 0.45, c.z + r * 0.9], fov: 42, near: 0.5, far: 2000 }}
           gl={{ preserveDrawingBuffer: true, antialias: true }}
           onCreated={({ gl }) => {
@@ -115,13 +127,17 @@ export function View3D({ design, bare }: Props) {
             {design.stories.map((s, i) => (
               <button key={s.id} className={`chip ${cutaway === i ? 'on' : ''}`} onClick={() => setCutaway(i)}>Inside floor {i + 1}</button>
             ))}
-            <span className="spacer" />
-            <label className="chip ghost small"><input type="checkbox" checked={vertical} onChange={(e) => setVertical(e.target.checked)} /> 9:16</label>
-            <button className="chip primary" onClick={startRecording}>🎬 Fly-around video</button>
           </>
         )}
         {recording && <div className="rec">● Recording {Math.round(recording.progress * 100)}%</div>}
       </div>}
+
+      {!bare && !recording && (
+        <div className="video-actions">
+          <label className="chip small"><input type="checkbox" checked={vertical} onChange={(e) => setVertical(e.target.checked)} /> 9:16</label>
+          <button className="chip primary" onClick={startRecording}><Video size={18} aria-hidden /> Fly-around video</button>
+        </div>
+      )}
 
       {videoUrl && (
         <div className="video-ready" role="dialog" aria-label="Your video">

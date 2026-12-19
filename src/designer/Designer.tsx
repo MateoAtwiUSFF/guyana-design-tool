@@ -1,3 +1,4 @@
+import { BrickWall, ClipboardList, GraduationCap, House, Menu, Palette, Redo2, Sparkles, Undo2 } from 'lucide-react';
 // The design app: header, floor tabs, 2D plan or 3D view, tools, and panels.
 // Mobile: panels open as a bottom sheet. Desktop: panels sit on the right.
 import { lazy, Suspense, useMemo, useState } from 'react';
@@ -21,24 +22,29 @@ import { TemplatePicker } from './TemplatePicker';
 import { Toolbar } from './Toolbar';
 import { FloorPill, MobileBar } from './MobileBar';
 
-const View3D = lazy(() => import('../three/View3D').then((m) => ({ default: m.View3D })));
-// Fetch the 3D engine once the plan is up and the browser is idle, so the
-// first tap on 3D doesn't wait for it.
+const load3D = () => import('../three/View3D');
+const View3D = lazy(() => load3D().then((m) => ({ default: m.View3D })));
+// A speculative load can fail offline. Let the real view request retry.
+const preload3D = () => { void load3D().catch(() => {}); };
 if (typeof window !== 'undefined') {
-  window.addEventListener('load', () => {
-    const go = () => void import('../three/View3D');
-    if ('requestIdleCallback' in window) setTimeout(() => requestIdleCallback(go, { timeout: 4000 }), 2500);
-    else setTimeout(go, 3500);
-  }, { once: true });
+  const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (!network?.saveData && !network?.effectiveType?.includes('2g')) {
+    const schedule = () => {
+      if ('requestIdleCallback' in window) setTimeout(() => requestIdleCallback(preload3D, { timeout: 4000 }), 2500);
+      else setTimeout(preload3D, 3500);
+    };
+    if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, { once: true });
+  }
 }
 
 type PanelId = 'cost' | 'specs' | 'roof' | 'finishes' | 'learn' | 'share' | 'concrete';
 const PANELS: { id: PanelId; label: string; icon: React.ReactNode }[] = [
   { id: 'cost', label: 'Cost', icon: 'G$' },
-  { id: 'specs', label: 'Finish', icon: '✨' },
-  { id: 'roof', label: 'Roof', icon: '⌂' },
-  { id: 'finishes', label: 'Colours', icon: '🎨' },
-  { id: 'learn', label: 'Learn', icon: '🎓' },
+  { id: 'specs', label: 'Finish', icon: <Sparkles size={20} /> },
+  { id: 'roof', label: 'Roof', icon: <House size={20} /> },
+  { id: 'finishes', label: 'Colours', icon: <Palette size={20} /> },
+  { id: 'learn', label: 'Learn', icon: <GraduationCap size={20} /> },
   { id: 'share', label: 'Share', icon: <ShareIcon size={16} /> },
 ];
 
@@ -50,7 +56,7 @@ function ViewMenu() {
   const { setView, setFraming } = useDesign.getState();
   return (
     <div className="view-menu">
-      <button className="view-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="true" title="Change the view">
+      <button className="view-btn" onClick={() => { if (!open && view === '2d') preload3D(); setOpen(!open); }} aria-expanded={open} aria-haspopup="true" title="Change the view">
         <span className="view-now">{view === '2d' ? '2D' : framing ? 'Frame' : '3D'}</span>
         <span className="view-word">View</span> ▾
       </button>
@@ -105,8 +111,8 @@ export function Designer() {
 
   const historyButtons = (
     <>
-      <button onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo">↶</button>
-      <button onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo">↷</button>
+      <button onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={20} /></button>
+      <button onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo"><Redo2 size={20} /></button>
     </>
   );
 
@@ -143,7 +149,7 @@ export function Designer() {
               <button className={chosenMode === 'advanced' ? 'on' : ''} onClick={() => useDesign.getState().setMode('advanced')}>Advanced</button>
             </div>
           )}
-          <button onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu}>☰</button>
+          <button onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu}><Menu size={20} /></button>
         </div>
         {phone && menu && <div className="view-scrim" onClick={() => setMenu(false)} />}
         {menu && (
@@ -224,8 +230,8 @@ export function Designer() {
             ...PANELS.filter((p) => p.id !== 'cost').map((p) => ({ id: p.id, label: p.label, icon: p.icon, on: panel === p.id, open: () => setPanel(p.id) })),
             ...(mode === 'advanced'
               ? [
-                  { id: 'concrete', label: 'Concrete', icon: '🧱', on: panel === 'concrete', open: () => setPanel('concrete') },
-                  { id: 'bom', label: 'Materials', icon: '📋', on: false, open: () => setBomOpen(true) },
+                  { id: 'concrete', label: 'Concrete', icon: <BrickWall size={20} />, on: panel === 'concrete', open: () => setPanel('concrete') },
+                  { id: 'bom', label: 'Materials', icon: <ClipboardList size={20} />, on: false, open: () => setBomOpen(true) },
                 ]
               : []),
           ]}
@@ -239,13 +245,13 @@ export function Designer() {
         </button>
         {mode === 'advanced' && (
           <button className="ptab" onClick={() => setBomOpen(true)}>
-            <span className="ico">📋</span>
+            <span className="ico"><ClipboardList size={20} /></span>
             <span className="lbl">Materials</span>
           </button>
         )}
         {mode === 'advanced' && (
           <button className={`ptab ${shown === 'concrete' ? 'on' : ''}`} onClick={() => setPanel(panel === 'concrete' ? null : 'concrete')}>
-            <span className="ico">🧱</span>
+            <span className="ico"><BrickWall size={20} /></span>
             <span className="lbl">Concrete</span>
           </button>
         )}

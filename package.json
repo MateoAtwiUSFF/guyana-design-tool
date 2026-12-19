@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test:mobile": "node scripts/mobile-smoke.cjs http://localhost:4173 && node scripts/mobile-tools.cjs http://localhost:4173"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -17,6 +18,7 @@
     "@vercel/analytics": "^2.0.1",
     "decimal.js": "^10.6.0",
     "jspdf": "^4.2.1",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
@@ -29,6 +31,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "playwright": "^1.66.1",
     "typescript": "~5.9",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"

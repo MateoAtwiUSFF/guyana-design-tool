@@ -103,6 +103,13 @@ export function Designer() {
   const totalLabel =
     est.status === 'ok' ? formatGyd(est.totalUsd, settings.currency.gydPerUsd) : est.status === 'engineering-required' ? 'Needs engineering' : 'G$0';
 
+  const historyButtons = (
+    <>
+      <button onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo">↶</button>
+      <button onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo">↷</button>
+    </>
+  );
+
   const panelBody = (id: PanelId) => {
     switch (id) {
       case 'cost': return <EstimatePanel estimate={est} settings={settings} />;
@@ -128,8 +135,7 @@ export function Designer() {
           <button className="share-btn" onClick={() => setPanel('share')} title="Share this design: a link to see it in 3D, Facebook, WhatsApp" aria-label="Share">
             <ShareIcon /><span className="share-label">Share</span>
           </button>
-          <button onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo">↶</button>
-          <button onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo">↷</button>
+          {!phone && historyButtons}
           <ViewMenu />
           {isDesktop && (
             <div className="seg view-toggle mode-toggle" title="Advanced mode: choose every material and get the full materials list">
@@ -139,6 +145,7 @@ export function Designer() {
           )}
           <button onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu}>☰</button>
         </div>
+        {phone && menu && <div className="view-scrim" onClick={() => setMenu(false)} />}
         {menu && (
           <div className="menu card" onClick={() => setMenu(false)}>
             {!isDesktop && (
@@ -197,7 +204,12 @@ export function Designer() {
           </Suspense>
         )}
         {view === '2d' && <Inspector />}
-        {phone && view === '2d' && <FloorPill />}
+        {phone && (
+          <div className={view === '2d' ? 'plan-actions' : 'scene-actions'}>
+            {view === '2d' && <FloorPill />}
+            <div className="history-buttons">{historyButtons}</div>
+          </div>
+        )}
       </main>
 
       {view === '2d' && !phone && <Toolbar />}

@@ -27,7 +27,7 @@ export function MobileBar({ totalLabel, onCost, costOn, items, onOpenDrawer }: {
   const mode = useEditMode();
   const [tab, setTab] = useState<Tab | null>(null);
   const [group, setGroup] = useState<FurnitureGroup>(tool.kind === 'furniture' ? FURNITURE[tool.furniture].group : 'kitchen');
-  const drag = useSheetDrag((vh) => [vh * 0.34, vh * 0.62], 0, () => setTab(null));
+  const drag = useSheetDrag((vh) => [Math.min(vh * 0.62, Math.max(252, vh * 0.36)), vh * 0.72], 0, () => setTab(null));
 
   const open = (t: Tab) => {
     if (tab === t) { setTab(null); return; }
@@ -42,6 +42,8 @@ export function MobileBar({ totalLabel, onCost, costOn, items, onOpenDrawer }: {
 
   const inHand = toolLabel(tool, mode);
   const selecting = tool.kind === 'select';
+  const adding = tab !== null && tab !== 'design';
+  const activeTool = !selecting && view === '2d';
   const tabs: [Tab, string][] = [
     ['build', 'Build'],
     ['furniture', 'Furniture'],
@@ -61,7 +63,7 @@ export function MobileBar({ totalLabel, onCost, costOn, items, onOpenDrawer }: {
                 <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
               ))}
             </div>
-            <div className="drawer-body">
+            <div key={tab} className="drawer-body">
               {tab === 'build' && (
                 <div className="drawer-grid">
                   {toolsFor(mode).map((d) => (
@@ -75,7 +77,7 @@ export function MobileBar({ totalLabel, onCost, costOn, items, onOpenDrawer }: {
                 <>
                   <div className="furn-tabs">
                     {FURNITURE_GROUPS.map((g) => (
-                      <button key={g.id} className={`furn-tab ${group === g.id ? 'on' : ''}`} onClick={() => setGroup(g.id)}>{g.label}</button>
+                      <button key={g.id} className={`furn-tab ${group === g.id ? 'on' : ''}`} aria-pressed={group === g.id} onClick={() => setGroup(g.id)}>{g.label}</button>
                     ))}
                   </div>
                   <div className="drawer-grid">
@@ -110,20 +112,27 @@ export function MobileBar({ totalLabel, onCost, costOn, items, onOpenDrawer }: {
         </>
       )}
       <nav className="mbar">
-        <button className={`mbtn ${selecting && view === '2d' ? 'on' : ''}`} onClick={() => {
+        <button className={`mbtn ${!tab && selecting && view === '2d' ? 'on' : ''}`} onClick={() => {
           // Keep what is selected: Select is also how you get back to it.
           const keep = useDesign.getState().selection;
           pick({ kind: 'select' });
           if (keep) useDesign.getState().select(keep);
         }}>
-          <span className="ico" aria-hidden>👆</span><span className="lbl">Select</span>
+          <svg aria-hidden width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+            <path d="M4 3l16 9-7 1 4 7-3 1.5-4-7-4 5z" />
+          </svg>
+          <span className="lbl">Select</span>
         </button>
-        <button className={`mbtn mbtn-tool ${!selecting || (tab && tab !== 'design') ? 'on' : ''}`} onClick={() => open(tool.kind === 'furniture' ? 'furniture' : tool.kind === 'concrete' ? 'concrete' : 'build')} aria-expanded={!!tab && tab !== 'design'}>
-          <span className="ico" aria-hidden>{selecting ? '＋' : inHand.icon}</span>
-          <span className="lbl">{selecting ? 'Add' : inHand.label} ▴</span>
+        <button className={`mbtn mbtn-tool ${(adding || (!tab && activeTool)) ? 'on' : ''}`} onClick={() => adding ? setTab(null) : open(tool.kind === 'furniture' ? 'furniture' : tool.kind === 'concrete' ? 'concrete' : 'build')} aria-expanded={adding}>
+          <span className="ico" aria-hidden>{activeTool ? inHand.icon : '＋'}</span>
+          <span className="lbl">{activeTool ? inHand.label : 'Add ▴'}</span>
         </button>
         <button className={`mbtn ${tab === 'design' || items.some((i) => i.on) ? 'on' : ''}`} onClick={() => open('design')} aria-expanded={tab === 'design'}>
-          <span className="ico" aria-hidden>🎨</span><span className="lbl">Design ▴</span>
+          <svg aria-hidden width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
+            <circle cx="8.5" cy="7" r="2.5" /><circle cx="15.5" cy="17" r="2.5" />
+          </svg>
+          <span className="lbl">Design ▴</span>
         </button>
         <button className={`total-pill ${costOn ? 'on' : ''}`} onClick={() => { setTab(null); onCost(); }}>
           <span className="muted small">Estimate · subject to contractor</span>

@@ -66,7 +66,7 @@ const nearestWall = (story: Story, p: Pt, maxFt: number) => {
 
 export function PlanEditor() {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [size, setSize] = useState({ w: 800, h: 600 });
+  const [size, setSize] = useState({ w: 0, h: 0 });
   const design = useDesign((s) => s.design);
   const storyIndex = useDesign((s) => s.storyIndex);
   const story = currentStory({ design, storyIndex });
@@ -98,14 +98,18 @@ export function PlanEditor() {
     return () => ro.disconnect();
   }, []);
 
-  // Fit the plan once we know the real size.
-  const fitted = useRef(false);
+  // Refit on rotation, preserving pan and zoom on height-only changes
+  // such as the keyboard or browser controls opening.
+  const previousSize = useRef(size);
   useEffect(() => {
-    if (!fitted.current && size.w > 0 && size.w !== 800) {
-      fitted.current = true;
-      setVb(fitView(story, size.w, size.h));
+    if (!size.w || !size.h) return;
+    const prev = previousSize.current;
+    previousSize.current = size;
+    const rotated = prev.w !== size.w && (prev.w > prev.h) !== (size.w > size.h);
+    if ((!prev.w || rotated) && tool.kind !== 'site') {
+      setVb(fitView(story.walls.length ? story : design.stories[0]!, size.w, size.h));
     }
-  }, [size, story]);
+  }, [size, story, design.stories, tool.kind]);
 
   // Changing tools ends any line being drawn.
   useEffect(() => {
@@ -123,7 +127,7 @@ export function PlanEditor() {
   const lotAuto = isAutoSite(design);
   // The Land tool works on the ground floor, zoomed out to the whole lot.
   useEffect(() => {
-    if (tool.kind !== 'site') return;
+    if (tool.kind !== 'site' || !size.w || !size.h) return;
     if (storyIndex !== 0) useDesign.getState().setStory(0);
     const xs = lot.map((p) => p.x), ys = lot.map((p) => p.y);
     const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
@@ -131,9 +135,9 @@ export function PlanEditor() {
     const top = Math.min(140, size.h * 0.25);
     const scale = clampScale(Math.min(size.w / (w + 12), (size.h - top) / (h + 12)));
     setVb({ cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2 - top / 2 / scale, scale });
-    // Only when the tool is picked, not on every edit.
+    // Refit on tool selection or width changes, preserving zoom during edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool]);
+  }, [tool, size.w]);
 
   const toPlan = (clientX: number, clientY: number): Pt => {
     const r = svgRef.current!.getBoundingClientRect();

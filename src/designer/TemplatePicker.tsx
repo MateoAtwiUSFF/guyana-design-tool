@@ -59,13 +59,13 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
         <header className="picker-head">
           <div>
             <h1>Design your house</h1>
-            <p className="muted">Start from one of our houses and make it yours, or draw your own from scratch. Every price is a steel-frame estimate in Guyana dollars, subject to contractor.</p>
+            <p className="muted">Customise a plan or draw your own. Steel-frame estimates are in Guyana dollars and subject to contractor review.</p>
           </div>
           {!firstVisit && <button className="picker-close" onClick={() => setPicker(false)} aria-label="Close">×</button>}
         </header>
 
         <section className="tier-pick" aria-label="Choose your budget level">
-          <h2>1. Choose your level</h2>
+          <h2>1. Choose a finish level</h2>
           <div className="tiers">
             {TRIM_TIERS.map((t) => (
               <button key={t} className={`tier ${tier === t ? 'on' : ''}`} onClick={() => setTier(t)} aria-pressed={tier === t}>
@@ -75,8 +75,12 @@ export function TemplatePicker({ firstVisit }: { firstVisit: boolean }) {
               </button>
             ))}
           </div>
-          <p className="muted small">All-in prices: foundation, steel frame, roof, finishes, kitchen, bathrooms, electrical, plumbing, water and septic. You can change the level any time under <b>Finish</b>.</p>
-          <h2>2. Pick a house or start from scratch</h2>
+          <p className="tier-summary muted small" aria-live="polite">{settings.trimTiers[tier].description}</p>
+          <details className="price-details small">
+            <summary>What’s included in the estimate?</summary>
+            <p>Foundation, steel frame, roof, finishes, kitchen, bathrooms, electrical, plumbing, water and septic. Change your level any time under <b>Finish</b>.</p>
+          </details>
+          <h2>2. Choose a starting point</h2>
         </section>
 
         <div className="picker-bar">

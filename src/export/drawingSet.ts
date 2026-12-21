@@ -14,7 +14,7 @@ import { roomItem, slotItem, sidingItem, roofingItem } from '../estimator/specs'
 import { FURNITURE, furnitureSize, furnitureToPlan } from '../model/catalog';
 import { furnitureSymbol, tintOf } from '../model/furniture-symbol';
 import {
-  type Bounds, boundsOf, columnPositions, exposedRects, footprintPolygon, openingsOnWall, pointAlong, porchSides, roomArea, roomCenter, storyBounds, wallLength,
+  type Bounds, boundsOf, columnPositions, exposedRects, footprintPolygon, openingsOnWall, pointAlong, porchSides, roomArea, roomCenter, storyBounds, wallLength, isKneeWall, wallHeightOf,
 } from '../model/geometry';
 import { RAISED_FT, SLAB_FT, pierPositions, stairGeometry, storyElevation } from '../model/levels';
 import { concreteTakeoff } from '../estimator/concrete';
@@ -289,7 +289,8 @@ const floorPlanSheet = (c: Ctx, si: number, number: string, marks: Map<Opening, 
   doc.setFillColor(60, 60, 60);
   for (const w of story.walls) {
     const L = wallLength(w);
-    const t = w.exterior ? 0.5 : 0.35;
+    const knee = isKneeWall(w, design.wallHeightFt);
+    const t = w.exterior ? 0.5 : knee ? 0.3 : 0.35;
     const ext0 = w.exterior ? t / 2 : 0;
     const ux = (w.b.x - w.a.x) / (L || 1), uy = (w.b.y - w.a.y) / (L || 1);
     const nx = -uy, ny = ux;
@@ -302,9 +303,30 @@ const floorPlanSheet = (c: Ctx, si: number, number: string, marks: Map<Opening, 
       cur = Math.max(cur, s1);
     }
     if (cur < L + ext0) pieces.push([cur, L + ext0]);
+    if (knee) doc.setFillColor(175, 175, 175);
     for (const [s0, s1] of pieces) {
       const q = (s: number, side: number) => P({ x: w.a.x + ux * s + nx * side * t / 2, y: w.a.y + uy * s + ny * side * t / 2 });
       poly(c, [q(s0, -1), q(s1, -1), q(s1, 1), q(s0, 1)], 'F');
+    }
+    if (knee) {
+      // Knee wall: lighter, outlined, with its height noted beside it.
+      doc.setFillColor(60, 60, 60);
+      lw(c, 0.35);
+      const q = (s: number, side: number) => P({ x: w.a.x + ux * s + nx * side * t / 2, y: w.a.y + uy * s + ny * side * t / 2 });
+      poly(c, [q(0, -1), q(L, -1), q(L, 1), q(0, 1)], 'S');
+      if (L > 1.5) {
+        // Written along the wall, beside it, reading left to right or bottom to top.
+        const label = `${ftIn(wallHeightOf(w, design.wallHeightFt))} KNEE WALL`;
+        const m = P({ x: w.a.x + ux * L / 2 - nx * (t / 2 + 0.7), y: w.a.y + uy * L / 2 - ny * (t / 2 + 0.7) });
+        const pa = P(w.a), pb = P(w.b);
+        let deg = (-Math.atan2(pb.y - pa.y, pb.x - pa.x) * 180) / Math.PI;
+        if (deg <= -90) deg += 180;
+        if (deg > 90) deg -= 180;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(5.5);
+        const half = doc.getTextWidth(label) / 2, r = (-deg * Math.PI) / 180;
+        text(c, label, m.x - Math.cos(r) * half, m.y - Math.sin(r) * half, 5.5, { angle: deg });
+      }
     }
     // Openings.
     lw(c, 0.45);

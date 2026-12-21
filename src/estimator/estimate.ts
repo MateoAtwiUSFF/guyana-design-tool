@@ -17,6 +17,7 @@ import {
   openingsOnWall,
   spanOf,
   storyBounds,
+  wallHeightOf,
   wallLength,
 } from '../model/geometry';
 import { monoSlope, roofTypeName, sideOverhangs } from '../model/roof';
@@ -453,7 +454,7 @@ export const estimate = (settings: Settings, design: Design): Estimate => {
       const ops = openingsOnWall(st, w.id);
       const openArea = ops.reduce((s, o) => s + o.widthFt * o.heightFt, 0);
       if (w.exterior) { extGross += L * H; extOpen += openArea; }
-      else { intWallOneSide += L * H; intOpen += openArea; }
+      else { intWallOneSide += L * wallHeightOf(w, H); intOpen += openArea; }
       for (const o of ops) {
         if (o.kind === 'window') {
           const style = (o.style ?? 'sliding') as keyof typeof op.windowStyleFactor;

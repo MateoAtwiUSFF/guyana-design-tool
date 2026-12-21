@@ -15,6 +15,7 @@ export function toolsFor(mode: 'simple' | 'advanced'): ToolDef[] {
     ? [
         { t: { kind: 'select' }, icon: '👆', label: 'Select' },
         { t: { kind: 'wall', exterior: true }, icon: '▬', label: 'Walls' },
+        { t: { kind: 'wall', exterior: false, knee: true }, icon: '╏', label: 'Knee wall' },
         { t: { kind: 'rect' }, icon: '⬜', label: 'Box' },
         { t: { kind: 'opening', opening: 'window' }, icon: '🪟', label: 'Window' },
         { t: { kind: 'opening', opening: 'door' }, icon: '🚪', label: 'Door' },
@@ -24,6 +25,7 @@ export function toolsFor(mode: 'simple' | 'advanced'): ToolDef[] {
         { t: { kind: 'rect' }, icon: '⬜', label: 'House' },
         { t: { kind: 'wall', exterior: true }, icon: '▬', label: 'Outside wall' },
         { t: { kind: 'wall', exterior: false }, icon: '┃', label: 'Inside wall' },
+        { t: { kind: 'wall', exterior: false, knee: true }, icon: '╏', label: 'Knee wall' },
         { t: { kind: 'opening', opening: 'window' }, icon: '🪟', label: 'Window' },
         { t: { kind: 'opening', opening: 'door' }, icon: '🚪', label: 'Door' },
         { t: { kind: 'porch' }, icon: '🏛', label: 'Gallery' },

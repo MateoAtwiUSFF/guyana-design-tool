@@ -7,7 +7,7 @@ import { Framing3D } from './Framing3D';
 import { Concrete3D } from './Concrete3D';
 import { pierPositions } from '../model/levels';
 import { DEFAULT_COVER } from '../model/factory';
-import { type ExposedRect, exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, roomPolygon, shedHighSide, storyBounds, wallLength } from '../model/geometry';
+import { type ExposedRect, exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, roomPolygon, shedHighSide, storyBounds, wallHeightOf, wallLength } from '../model/geometry';
 import type { Design, Furniture, Opening, Pt, Room, Story, Wall } from '../model/types';
 import { type RectSide, pitchedRoof, shedRoof } from './roof-geometry';
 import { Extras3D } from './Extras3D';
@@ -124,7 +124,7 @@ function Floor({ story, y, holes = [] }: { story: Story; y: number; holes?: { x:
 
 function WallMesh({ design, wall, openings, y0, rim, poly }: { design: Design; wall: Wall; openings: Opening[]; y0: number; rim: boolean; poly: Pt[] | null }) {
   const L = wallLength(wall);
-  const H = design.wallHeightFt;
+  const H = wallHeightOf(wall, design.wallHeightFt);
   const t = wall.exterior ? EXT_T : INT_T;
   const angle = Math.atan2(wall.b.y - wall.a.y, wall.b.x - wall.a.x);
   // Which side of the wall faces outside (local -z or +z).

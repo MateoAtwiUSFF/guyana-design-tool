@@ -623,3 +623,7 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .door-style { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 0.72rem; line-height: 1.15; text-align: center; touch-action: manipulation; }
 .door-style.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: #fffaf3; }
 .door-style-ico { width: 64px; height: 36px; }
+/* Knee walls (part height): lighter, with a dashed centre line and their height */
+.wall.knee { stroke: #a9b2bb; }
+.knee-core { stroke: #4b5561; fill: none; }
+.knee-label { fill: #4b5561; font-style: italic; }

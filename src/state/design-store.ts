@@ -12,7 +12,7 @@ const KEY = 'gdt.design.v1';
 export type Tool =
   | { kind: 'select' }
   | { kind: 'rect' }
-  | { kind: 'wall'; exterior: boolean }
+  | { kind: 'wall'; exterior: boolean; knee?: boolean }
   | { kind: 'opening'; opening: OpeningKind }
   | { kind: 'room'; room: RoomType }
   | { kind: 'furniture'; furniture: FurnitureKind }

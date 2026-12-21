@@ -8,7 +8,7 @@ import { FURNITURE, ROOM_TYPES, furnitureSize } from '../model/catalog';
 import { uid } from '../model/factory';
 import { concreteOf, footingsUnderColumns, turndownsAlongEdges, wallTop } from '../model/concrete-edit';
 import { TREAD_MAX_FT, TREAD_MIN_FT, stairGeometry, treadOf } from '../model/levels';
-import { wallLength } from '../model/geometry';
+import { isKneeWall, KNEE_DEFAULT_FT, KNEE_MIN_FT, wallHeightOf, wallLength } from '../model/geometry';
 import type { Dir, DoorStyle, Opening, Porch, Room, RoomType, Stair, Wall, WindowStyle } from '../model/types';
 import { CATEGORY_LABELS, type CatalogCategory } from '../estimator/catalog';
 import { itemsOf } from '../estimator/specs';
@@ -67,9 +67,10 @@ export function Inspector() {
   if (selection.kind === 'wall') {
     const w = story.walls.find((x) => x.id === selection.id);
     if (!w) return null;
+    const full = state.design.wallHeightFt;
     body = (
       <>
-        <h3>{w.exterior ? 'Outside wall' : 'Inside wall'} · {ftIn(wallLength(w))}</h3>
+        <h3>{w.exterior ? 'Outside wall' : isKneeWall(w, full) ? 'Knee wall' : 'Inside wall'} · {ftIn(wallLength(w))}</h3>
         {mode === 'advanced' ? (
           <>
             <label className="field check">
@@ -84,6 +85,34 @@ export function Inspector() {
         ) : (
           <p className="muted small">Inside or outside is worked out for you: walls on the edge of the house are outside walls.</p>
         )}
+        {!w.exterior && (() => {
+          const knee = isKneeWall(w, full);
+          const hasOpenings = story.openings.some((o) => o.wallId === w.id);
+          const setH = (v: number | null) => edit((s) => {
+            const t = s.walls.find((x) => x.id === w.id)!;
+            if (v == null || v >= full - 0.01) delete t.heightFt;
+            else t.heightFt = Math.max(KNEE_MIN_FT, v);
+          });
+          return (
+            <>
+              <div className="field">
+                <span>Height</span>
+                <div className="seg">
+                  <button className={!knee ? 'on' : ''} onClick={() => setH(null)}>Full height</button>
+                  <button className={knee ? 'on' : ''} disabled={hasOpenings} onClick={() => setH(KNEE_DEFAULT_FT)}>Knee wall</button>
+                </div>
+              </div>
+              {knee && (
+                <div className="fields">
+                  <Num label="Height ft" value={wallHeightOf(w, full)} step={0.25} min={KNEE_MIN_FT} onChange={(v) => setH(Math.min(v, full - 0.25))} />
+                </div>
+              )}
+              {knee
+                ? <p className="muted small">A part-height wall: open above, so it never closes off a room. Good beside stairs, round a kitchen counter or between living and dining. It takes no doors or windows.</p>
+                : hasOpenings && <p className="muted small">Take the doors and windows off this wall to make it a knee wall.</p>}
+            </>
+          );
+        })()}
         <p className="muted small">Drag the round handles to move the wall ends.</p>
       </>
     );

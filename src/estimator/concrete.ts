@@ -11,7 +11,7 @@
 //   beams                 4 #4 bars (+2 ft laps), #3 stirrups every 8 in
 //   block walls           columns at corners and every 10 ft, a belt beam on
 //                         top, lintels over openings, cores at the rebar filled
-import { exteriorPerimeter, footprintArea, polygonArea, wallLength } from '../model/geometry';
+import { exteriorPerimeter, footprintArea, polygonArea, wallHeightOf, wallLength } from '../model/geometry';
 import { pierPositions, RAISED_FT } from '../model/levels';
 import type { Design, Pt } from '../model/types';
 import type { Settings } from './settings';
@@ -106,7 +106,7 @@ const wallAreas = (d: Design) => {
     for (const w of st.walls) {
       const L = wallLength(w);
       const open = st.openings.filter((o) => o.wallId === w.id);
-      const net = L * d.wallHeightFt - open.reduce((a, o) => a + o.widthFt * o.heightFt, 0);
+      const net = L * wallHeightOf(w, d.wallHeightFt) - open.reduce((a, o) => a + o.widthFt * o.heightFt, 0);
       if (w.exterior) { ext += net; extLen += L; } else { int += net; intLen += L; }
       lintelLft += open.reduce((a, o) => a + o.widthFt + 1.33, 0);
     }

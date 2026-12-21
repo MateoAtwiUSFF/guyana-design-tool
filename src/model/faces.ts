@@ -33,7 +33,9 @@ const crossing = (a: Pt, b: Pt, c: Pt, d: Pt): number | null => {
  * Walls are split where they meet or cross, then faces are traced around
  * the resulting planar graph.
  */
-export const findFaces = (walls: ReadonlyArray<Pick<Wall, 'a' | 'b'>>): Pt[][] => {
+export const findFaces = (allWalls: ReadonlyArray<Pick<Wall, 'a' | 'b' | 'heightFt'>>): Pt[][] => {
+  // Knee walls are open above: they never close off a room.
+  const walls = allWalls.filter((w) => w.heightFt == null);
   const nodes = new Map<string, Pt>();
   const adj = new Map<string, Set<string>>();
   const link = (p: Pt, q: Pt) => {
@@ -106,9 +108,11 @@ export const findFaces = (walls: ReadonlyArray<Pick<Wall, 'a' | 'b'>>): Pt[][] =
  * outside wall (the user is still drawing the outline).
  */
 export const classifyWalls = (walls: Wall[], faces: Pt[][]): Wall[] => {
-  if (!faces.length) return walls.map((w) => (w.exterior ? w : { ...w, exterior: true }));
+  if (!faces.length) return walls.map((w) => (w.heightFt != null ? { ...w, exterior: false } : w.exterior ? w : { ...w, exterior: true }));
   const inside = (p: Pt) => faces.some((f) => pointInPolygon(p, f));
   return walls.map((w) => {
+    // Knee walls stay inside walls wherever they stand.
+    if (w.heightFt != null) return w.exterior ? { ...w, exterior: false } : w;
     const L = dist(w.a, w.b);
     const n = Math.max(1, Math.round(L / 2));
     const ux = (w.b.x - w.a.x) / (L || 1), uy = (w.b.y - w.a.y) / (L || 1);

@@ -10,7 +10,7 @@
 //   sill track       = one track under the window
 // Per story: extra studs at corners and tees.
 // Gable ends and parapets are framed with the top floor's members.
-import { exteriorPerimeter, junctions, openingsOnWall, storyBounds, wallLength } from '../model/geometry';
+import { exteriorPerimeter, junctions, openingsOnWall, storyBounds, wallHeightOf, wallLength } from '../model/geometry';
 import type { Design, Story } from '../model/types';
 import { monoSlope } from '../model/roof';
 import { findProfile } from './steel';
@@ -94,6 +94,7 @@ export const storyTakeoff = (
   for (const wall of story.walls) {
     const L = wallLength(wall);
     if (L <= 0) continue;
+    const Hw = wallHeightOf(wall, H);
     let commons = countAtSpacing(L, oc) + 1;
     add('wall track', framing.track, 2, L);
 
@@ -117,7 +118,7 @@ export const storyTakeoff = (
         add('sill track', framing.track, f.sillTracks, o.widthFt);
       }
     }
-    add('common stud', framing.stud, Math.max(0, commons) * btb, H);
+    add('common stud', framing.stud, Math.max(0, commons) * btb, Hw);
   }
 
   const j = junctions(story.walls);

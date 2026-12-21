@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FURNITURE, OPENING_DEFAULTS, ROOM_TYPES, furnitureSize, planToFurniture } from '../model/catalog';
 import { furnitureSymbol, tintOf, type Part } from '../model/furniture-symbol';
 import { uid } from '../model/factory';
-import { dist, pointAlong, pointInPolygon, roomArea, roomCenter, roomPolygon, samePt, storyBounds, wallLength } from '../model/geometry';
+import { dist, pointAlong, pointInPolygon, roomArea, roomCenter, roomPolygon, samePt, storyBounds, wallLength, isKneeWall, wallHeightOf, KNEE_DEFAULT_FT } from '../model/geometry';
 import { stairGeometry } from '../model/levels';
 import { snapPoint } from './snapping';
 import { boundaryEdges, isAutoSite, siteBoundary } from '../model/site';
@@ -204,14 +204,15 @@ export function PlanEditor() {
     }
     if (tool.kind !== 'wall') return;
     const pts = chain;
+    const kind = tool.knee ? { exterior: false, heightFt: KNEE_DEFAULT_FT } : { exterior: tool.exterior };
     if (pts.length >= 2) {
       change((d) => {
         const st = d.stories[storyIndex]!;
         for (let i = 0; i < pts.length - 1; i++) {
-          st.walls.push({ id: uid('wall'), a: pts[i]!, b: pts[i + 1]!, exterior: tool.exterior });
+          st.walls.push({ id: uid('wall'), a: pts[i]!, b: pts[i + 1]!, ...kind });
         }
         if (close && pts.length >= 3) {
-          st.walls.push({ id: uid('wall'), a: pts[pts.length - 1]!, b: pts[0]!, exterior: tool.exterior });
+          st.walls.push({ id: uid('wall'), a: pts[pts.length - 1]!, b: pts[0]!, ...kind });
         }
       });
     }
@@ -384,7 +385,8 @@ export function PlanEditor() {
         return;
       }
       case 'opening': {
-        const nw = nearestWall(story, raw, (coarse ? 32 : 24) / vb.scale);
+        // Knee walls take no doors or windows.
+        const nw = nearestWall({ ...story, walls: story.walls.filter((w) => !isKneeWall(w, design.wallHeightFt)) }, raw, (coarse ? 32 : 24) / vb.scale);
         if (!nw) {
           // Missed every wall: let the finger move the plan instead.
           setDrag({ kind: 'pan', start: { x: e.clientX, y: e.clientY }, vb });
@@ -753,7 +755,7 @@ export function PlanEditor() {
             );
           })}
           {story.walls.map((w) => (
-            <WallShape key={w.id} wall={w} story={story} px={px} selected={selection?.id === w.id} selectedOpening={selection?.kind === 'opening' ? selection.id : null} />
+            <WallShape key={w.id} wall={w} story={story} px={px} selected={selection?.id === w.id} selectedOpening={selection?.kind === 'opening' ? selection.id : null} fullFt={design.wallHeightFt} />
           ))}
           <ConcreteAbove design={design} story={storyIndex} px={px} selectedId={selection?.kind === 'concrete' ? selection.id : null} />
           {visibleStairs.map((s) => <StairPlan key={s.id} design={design} stair={s} px={px} selected={selection?.id === s.id} ghost={s.from >= 0 && s.from + 1 === storyIndex} />)}
@@ -809,7 +811,7 @@ export function PlanEditor() {
       </svg>
       {tool.kind === 'wall' && (
         <div className="plan-hint">
-          {chain.length === 0 ? 'Tap to start a wall. Tap again for each corner.' : 'Tap the first point to close, or'}
+          {chain.length === 0 ? (tool.knee ? `Knee wall (${fmtLen(KNEE_DEFAULT_FT)} high): tap to start, tap again for each corner. Change the height in the wall's panel.` : 'Tap to start a wall. Tap again for each corner.') : 'Tap the first point to close, or'}
           {chain.length > 0 && (
             <>
               <button className="chip" onClick={() => finishChain(false)}>Done</button>
@@ -963,16 +965,18 @@ function Dim({ a, b, px }: { a: Pt; b: Pt; px: number }) {
   );
 }
 
-function WallShape({ wall, story, px, selected, selectedOpening }: { wall: Wall; story: Story; px: number; selected: boolean; selectedOpening: string | null }) {
+function WallShape({ wall, story, px, selected, selectedOpening, fullFt }: { wall: Wall; story: Story; px: number; selected: boolean; selectedOpening: string | null; fullFt: number }) {
   const L = wallLength(wall);
-  const t = wall.exterior ? 0.5 : 0.35;
+  const knee = isKneeWall(wall, fullFt);
+  const t = wall.exterior ? 0.5 : knee ? 0.3 : 0.35;
   const ux = (wall.b.x - wall.a.x) / (L || 1), uy = (wall.b.y - wall.a.y) / (L || 1);
   const nx = -uy, ny = ux;
   const ops = story.openings.filter((o) => o.wallId === wall.id);
   const mid = pointAlong(wall, L / 2);
   return (
     <g>
-      <line x1={wall.a.x} y1={wall.a.y} x2={wall.b.x} y2={wall.b.y} className={wall.exterior ? 'wall ext' : 'wall int'} strokeWidth={t} strokeLinecap="square" />
+      <line x1={wall.a.x} y1={wall.a.y} x2={wall.b.x} y2={wall.b.y} className={wall.exterior ? 'wall ext' : knee ? 'wall knee' : 'wall int'} strokeWidth={t} strokeLinecap="square" />
+      {knee && <line x1={wall.a.x} y1={wall.a.y} x2={wall.b.x} y2={wall.b.y} className="knee-core" strokeWidth={1 * px} strokeDasharray={`${4 * px} ${3 * px}`} />}
       {selected && <line x1={wall.a.x} y1={wall.a.y} x2={wall.b.x} y2={wall.b.y} stroke="var(--accent)" strokeWidth={t + 4 * px} opacity={0.35} />}
       {ops.map((o) => {
         const c = pointAlong(wall, o.offsetFt);
@@ -1019,6 +1023,11 @@ function WallShape({ wall, story, px, selected, selectedOpening }: { wall: Wall;
       {L > 2 && (
         <text x={mid.x + nx * (t / 2 + 10 * px)} y={mid.y + ny * (t / 2 + 10 * px) + 4 * px} fontSize={10 * px} textAnchor="middle" className="wall-dim">
           {fmtLen(L)}
+        </text>
+      )}
+      {knee && L > 1.5 && (
+        <text x={mid.x - nx * (t / 2 + 6 * px)} y={mid.y - ny * (t / 2 + 6 * px) + 3.5 * px} fontSize={9 * px} textAnchor="middle" className="knee-label">
+          {fmtLen(wallHeightOf(wall, fullFt))} high
         </text>
       )}
     </g>

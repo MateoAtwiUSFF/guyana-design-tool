@@ -3,7 +3,7 @@
 // openings, floor joists, and roof trusses. Every member is a straight
 // segment in world feet (x = plan x, y = up, z = plan y).
 import { pitchedRoof, type V3 } from '../three/roof-geometry';
-import { storyBounds, wallLength, type Bounds } from './geometry';
+import { storyBounds, wallHeightOf, wallLength, type Bounds } from './geometry';
 import { storyElevation } from './levels';
 import type { Design, Story } from './types';
 
@@ -64,11 +64,11 @@ const heightOn = (tris: V3[][], x: number, z: number): number | null => {
 
 const wallMembers = (design: Design, story: Story, y0: number): Member[] => {
   const out: Member[] = [];
-  const H = design.wallHeightFt;
   const m = (kind: MemberKind, a: V3, b: V3, depth = STUD_D, width = FLANGE): Member => ({ kind, a, b, depth, width });
   for (const w of story.walls) {
     const L = wallLength(w);
     if (L < 0.3) continue;
+    const H = wallHeightOf(w, design.wallHeightFt);
     const ux = (w.b.x - w.a.x) / L, uz = (w.b.y - w.a.y) / L;
     const at = (s: number, y: number): V3 => [w.a.x + ux * s, y, w.a.y + uz * s];
     // Bottom and top tracks.

@@ -1,7 +1,7 @@
 // Surface takeoff: measures every floor, wall face and ceiling, room by
 // room, and every outside wall, then prices each surface with the material
 // chosen for it (room choice → house choice → trim level default).
-import { footprintArea, openingsOnWall, pointAlong, pointInPolygon, roomArea, roomPerimeter, roomPolygon, wallLength } from '../model/geometry';
+import { footprintArea, openingsOnWall, pointAlong, pointInPolygon, roomArea, roomPerimeter, roomPolygon, wallHeightOf, wallLength } from '../model/geometry';
 import type { Design, Pt, Room, Story } from '../model/types';
 import { type CatalogItem, buyFor } from './catalog';
 import { type Money, usd } from './money';
@@ -83,13 +83,22 @@ export const surfaceLines = (settings: Settings, design: Design, stories: Story[
       const L = wallLength(w);
       const ops = openingsOnWall(st, w.id);
       const open = ops.reduce((s, o) => s + o.widthFt * o.heightFt, 0);
-      totalFaces += w.exterior ? L * H - open : 2 * (L * H - open);
+      const Hw = wallHeightOf(w, H);
+      totalFaces += w.exterior ? L * H - open : 2 * (L * Hw - open);
       if (w.exterior) {
         const net = Math.max(0, L * H - open);
         extNet += net;
         siding.add(sidingItem(settings, design, w), net, w.siding ? 'chosen walls' : 'outside walls');
       }
       const ux = (w.b.x - w.a.x) / (L || 1), uy = (w.b.y - w.a.y) / (L || 1);
+      if (Hw < H) {
+        // A knee wall's missing upper part comes off the rooms on each side, like an opening.
+        const c = pointAlong(w, L / 2);
+        for (const sgn of [1, -1]) {
+          const r = roomAt(rooms, { x: c.x - uy * 0.6 * sgn, y: c.y + ux * 0.6 * sgn });
+          if (r) openingArea.set(r.id, (openingArea.get(r.id) ?? 0) + L * (H - Hw));
+        }
+      }
       for (const o of ops) {
         if (o.kind === 'door' && !w.exterior) intDoors += doorStyle(o.style).slabs;
         const c = pointAlong(w, o.offsetFt);

@@ -17,6 +17,8 @@ export interface Wall {
   exterior: boolean;
   /** Advanced mode: a different outside finish on this wall (catalog id). */
   siding?: string;
+  /** Inside walls only: a knee wall (part height), this tall in feet. Unset = full height. */
+  heightFt?: number;
 }
 
 export type OpeningKind = 'window' | 'door';

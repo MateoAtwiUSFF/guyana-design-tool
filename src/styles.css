@@ -684,3 +684,7 @@ td.gyd { color: var(--ok); font-size: 0.82rem; white-space: nowrap; }
 .ico > svg, .cc-ico > svg { display: block; width: 1em; height: 1em; color: var(--brand); stroke-width: 1.8; }
 .mbtn-tool .ico > svg { color: inherit; width: 22px; height: 22px; }
 .history-buttons svg, .top-actions > button > svg { vertical-align: middle; }
+/* Knee walls (part height): lighter, with a dashed centre line and their height */
+.wall.knee { stroke: #a9b2bb; }
+.knee-core { stroke: #4b5561; fill: none; }
+.knee-label { fill: #4b5561; font-style: italic; }

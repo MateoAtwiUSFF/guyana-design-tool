@@ -5,6 +5,14 @@ export const EPS = 0.05; // feet; points closer than this are the same point
 
 export const dist = (a: Pt, b: Pt): number => Math.hypot(b.x - a.x, b.y - a.y);
 export const wallLength = (w: Wall): number => dist(w.a, w.b);
+
+/** Knee walls: inside walls built lower than the floor's walls. */
+export const KNEE_DEFAULT_FT = 3.5;
+export const KNEE_MIN_FT = 1;
+export const isKneeWall = (w: Wall, fullFt: number): boolean => !w.exterior && w.heightFt != null && w.heightFt < fullFt - 0.01;
+/** The wall's built height: its own for a knee wall, else the floor's. */
+export const wallHeightOf = (w: Wall, fullFt: number): number =>
+  isKneeWall(w, fullFt) ? Math.max(KNEE_MIN_FT, w.heightFt!) : fullFt;
 export const samePt = (a: Pt, b: Pt): boolean => dist(a, b) < EPS;
 
 export interface Bounds {

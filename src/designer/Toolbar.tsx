@@ -10,12 +10,16 @@ export const same = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b
 
 export interface ToolDef { t: Tool; icon: ReactNode; label: string }
 
+/** A low wall standing on the floor line. */
+const KNEE_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"><path d="M2 20h20M5 20v-8h14v8M9 12v8M15 12v8" /></svg>;
+
 /** The drawing tools for each mode, in toolbar order (concrete and furniture have their own menus). */
 export function toolsFor(mode: 'simple' | 'advanced'): ToolDef[] {
   return mode === 'simple'
     ? [
         { t: { kind: 'select' }, icon: <MousePointer2 />, label: 'Select' },
         { t: { kind: 'wall', exterior: true }, icon: <BrickWall />, label: 'Walls' },
+        { t: { kind: 'wall', exterior: false, knee: true }, icon: KNEE_ICON, label: 'Knee wall' },
         { t: { kind: 'rect' }, icon: <Square />, label: 'Box' },
         { t: { kind: 'opening', opening: 'window' }, icon: <Grid2X2 />, label: 'Window' },
         { t: { kind: 'opening', opening: 'door' }, icon: <DoorOpen />, label: 'Door' },
@@ -25,6 +29,7 @@ export function toolsFor(mode: 'simple' | 'advanced'): ToolDef[] {
         { t: { kind: 'rect' }, icon: <Square />, label: 'House' },
         { t: { kind: 'wall', exterior: true }, icon: <BrickWall />, label: 'Outside wall' },
         { t: { kind: 'wall', exterior: false }, icon: <PanelLeft />, label: 'Inside wall' },
+        { t: { kind: 'wall', exterior: false, knee: true }, icon: KNEE_ICON, label: 'Knee wall' },
         { t: { kind: 'opening', opening: 'window' }, icon: <Grid2X2 />, label: 'Window' },
         { t: { kind: 'opening', opening: 'door' }, icon: <DoorOpen />, label: 'Door' },
         { t: { kind: 'porch' }, icon: <Landmark />, label: 'Gallery' },

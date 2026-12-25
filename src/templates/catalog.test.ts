@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { estimate } from '../estimator/estimate';
 import { DEFAULT_SETTINGS as S } from '../estimator/settings';
 import { exposedRects, footprintPolygon, outlinePolygon, pointInPolygon, wallLength } from '../model/geometry';
-import { stairGeometry } from '../model/levels';
+import { pierPositions, stairGeometry } from '../model/levels';
 import { FURNITURE } from '../model/catalog';
 import { TEMPLATES } from './catalog';
+import { auditDesign, doorSweep } from './plan-audit';
 
 // Government minimums (CH&PA, Sept 2025).
 const MIN: Record<string, { area: number; beds: number }> = {
@@ -39,6 +40,28 @@ describe('starting designs', () => {
         const beds = d.stories.flatMap((s) => s.rooms).filter((r) => r.type === 'bedroom').length;
         expect(beds).toBeGreaterThanOrEqual(min.beds);
         expect(beds).toBe(t.beds);
+      });
+
+      // Doors that hit each other, a stair, a wall or furniture; stairs without a
+      // clear landing; rooms, doors or stairs a person can't walk to.
+      it('works as a house: no clashing doors, clear stairs, every room reachable', () => {
+        expect(auditDesign(d)).toEqual([]);
+      });
+
+      it('no pier stands in a stair', () => {
+        const rects = (d.stairs ?? []).filter((q) => q.from < 0).map((q) => stairGeometry(d, q).rect);
+        for (const p of d.foundation === 'raised' ? pierPositions(d) : []) for (const r of rects) {
+          expect(p.x > r.x + 0.1 && p.x < r.x + r.w - 0.1 && p.y > r.y + 0.1 && p.y < r.y + r.h - 0.1).toBe(false);
+        }
+      });
+
+      it('every bathroom has a toilet, a basin and somewhere to wash', () => {
+        for (const st of d.stories) for (const r of st.rooms.filter((q) => q.type === 'bathroom')) {
+          const has = st.furniture.filter((f) => pointInPolygon(f, r.poly!)).map((f) => f.kind);
+          expect(has).toContain('toilet');
+          expect(has.some((k) => ['sink', 'vanity', 'doubleVanity'].includes(k))).toBe(true);
+          expect(has.some((k) => ['shower', 'bathtub'].includes(k))).toBe(true);
+        }
       });
 
       it('has closed outside walls and a bathroom on every bedroom floor', () => {
@@ -129,22 +152,16 @@ describe('starting designs', () => {
         for (const st of d.stories) {
           const box = (f: (typeof st.furniture)[number]) => {
             const c = FURNITURE[f.kind];
-            const [w, dd] = f.rotation % 180 === 0 ? [c.w, c.d] : [c.d, c.w];
+            const [w, dd] = f.rotation % 180 === 0 ? [f.w ?? c.w, f.d ?? c.d] : [f.d ?? c.d, f.w ?? c.w];
             return { x0: f.x - w / 2, y0: f.y - dd / 2, x1: f.x + w / 2, y1: f.y + dd / 2 };
           };
           const hit = (a: { x0: number; y0: number; x1: number; y1: number }, b: typeof a) => a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01 && a.y0 < b.y1 - 0.01 && b.y0 < a.y1 - 0.01;
           const boxes = st.furniture.map(box);
           boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(hit(a, b)).toBe(false)));
           for (const o of st.openings.filter((x) => x.kind === 'door')) {
-            const w = st.walls.find((x) => x.id === o.wallId)!;
-            const L = wallLength(w), ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
-            const c = { x: w.a.x + ux * o.offsetFt, y: w.a.y + uy * o.offsetFt };
-            // The door leaf sweeps a square the width of the door on either side.
-            for (const side of [1, -1]) {
-              const pts = [-0.5, 0.5].flatMap((t) => [0, 1].map((k) => ({ x: c.x + ux * t * o.widthFt - uy * side * k * o.widthFt, y: c.y + uy * t * o.widthFt + ux * side * k * o.widthFt })));
-              const z = { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };
-              for (const b of boxes) expect(hit(z, b)).toBe(false);
-            }
+            // The floor the door leaf really sweeps, on the side it opens to.
+            const z = doorSweep(st.walls.find((x) => x.id === o.wallId)!, o);
+            for (const b of boxes) expect(!!z && hit(z, b)).toBe(false);
           }
         }
       });

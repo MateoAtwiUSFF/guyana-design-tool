@@ -327,7 +327,7 @@ function Piers({ design }: { design: Design }) {
   const h = RAISED_FT - SLAB_FT;
   return (
     <group>
-      {pierPositions(s).map((p, i) => (
+      {pierPositions(design).map((p, i) => (
         <mesh key={i} position={[p.x, h / 2, p.y]} castShadow>
           <boxGeometry args={[0.8, h, 0.8]} />
           <meshStandardMaterial color="#b9b4ab" roughness={0.95} />

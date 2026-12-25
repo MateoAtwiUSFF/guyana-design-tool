@@ -684,7 +684,7 @@ const foundationSheet = (c: Ctx, number: string) => {
     text(c, `F${i + 1}`, a.x + f.sizeFt * k + 2, a.y - 1, 6.5, { bold: true });
     dashed(c, true, [4, 2]);
   });
-  const piers = design.foundation === 'raised' && ground ? pierPositions(ground) : [];
+  const piers = design.foundation === 'raised' ? pierPositions(design) : [];
   for (const p of piers) { const a = P({ x: p.x - 1.25, y: p.y - 1.25 }); doc.rect(a.x, a.y, 2.5 * k, 2.5 * k); }
   dashed(c, false);
 

@@ -136,7 +136,7 @@ export const concreteTakeoff = (settings: Settings, d: Design): ConcreteTakeoff 
   if (footings.length) {
     foundation.push(item('footings', 'Square footings', footings.length === 1 ? `${fmtFt(footings[0]!.sizeFt)} square × ${fmtIn(footings[0]!.depthIn)} deep` : `${footings.length} pads`, sumQ(footings.map((f) => pad(f.sizeFt, f.depthIn))), true));
   }
-  const piers = d.foundation === 'raised' && ground ? pierPositions(ground) : [];
+  const piers = d.foundation === 'raised' ? pierPositions(d) : [];
   if (piers.length) foundation.push(item('pier-pads', 'Pier footings', `${piers.length} × 2'-6" square × 12" deep`, sumQ(piers.map(() => pad(2.5, 12))), false));
 
   // ── Slab ──

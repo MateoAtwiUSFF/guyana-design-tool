@@ -100,16 +100,20 @@ export function PlanEditor() {
 
   // Refit on rotation, preserving pan and zoom on height-only changes
   // such as the keyboard or browser controls opening.
+  // A different design (picked from the start screen, opened from a link) is fitted too.
   const previousSize = useRef(size);
+  const fittedDesign = useRef<string | null>(null);
   useEffect(() => {
     if (!size.w || !size.h) return;
     const prev = previousSize.current;
     previousSize.current = size;
+    const otherDesign = fittedDesign.current !== design.id;
+    fittedDesign.current = design.id;
     const rotated = prev.w !== size.w && (prev.w > prev.h) !== (size.w > size.h);
-    if ((!prev.w || rotated) && tool.kind !== 'site') {
+    if ((!prev.w || rotated || otherDesign) && tool.kind !== 'site') {
       setVb(fitView(story.walls.length ? story : design.stories[0]!, size.w, size.h));
     }
-  }, [size, story, design.stories, tool.kind]);
+  }, [size, story, design.id, design.stories, tool.kind]);
 
   // Changing tools ends any line being drawn.
   useEffect(() => {
@@ -924,9 +928,15 @@ const clampScale = (s: number) => Math.max(4, Math.min(120, s));
 const fitView = (story: Story, w: number, h: number): ViewBox => {
   const b = storyBounds(story);
   if (!b || b.width === 0) return { cx: 15, cy: 12, scale: Math.max(6, Math.min(w, h) / 45) };
-  const pad = 8;
-  const scale = clampScale(Math.min(w / (b.width + pad * 2), h / (b.depth + pad * 2)));
-  return { cx: b.minX + b.width / 2, cy: b.minY + b.depth / 2, scale };
+  // Galleries and porches are part of the picture.
+  const ps = story.porches ?? [];
+  const x0 = Math.min(b.minX, ...ps.map((p) => p.x)), x1 = Math.max(b.minX + b.width, ...ps.map((p) => p.x + p.w));
+  const y0 = Math.min(b.minY, ...ps.map((p) => p.y)), y1 = Math.max(b.minY + b.depth, ...ps.map((p) => p.y + p.h));
+  // Phones: use the width, and keep clear of the buttons floating along the bottom.
+  const phone = w < 600 && h > w;
+  const pad = phone ? 2.5 : 8, low = phone ? 60 : 0;
+  const scale = clampScale(Math.min(w / (x1 - x0 + pad * 2), (h - low) / (y1 - y0 + pad * 2)));
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + low / 2 / scale, scale };
 };
 
 function Grid({ vb, size }: { vb: ViewBox; size: { w: number; h: number } }) {

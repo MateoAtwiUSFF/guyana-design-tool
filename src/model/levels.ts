@@ -1,6 +1,6 @@
 import { storyBounds } from './geometry';
 // Heights shared by the 3D view and the estimate. Feet.
-import type { Design, Dir, Stair, Story } from './types';
+import type { Design, Dir, Stair } from './types';
 
 /** Floor system depth between stories. */
 export const SLAB_FT = 0.67;
@@ -97,8 +97,15 @@ export const stairGeometry = (design: Pick<Design, 'foundation' | 'wallHeightFt'
   return { bottom, top, risers, rise, run, end, rect, flights, landing };
 };
 
-/** Where the piers stand under a raised house: a grid about 8 ft apart, every other one inside. */
-export const pierPositions = (ground: Story): { x: number; y: number }[] => {
+/**
+ * Where the piers stand under a raised house: a grid about 8 ft apart, every
+ * other one inside. A pier that would stand in a stair moves to its edge.
+ */
+export const pierPositions = (design: Pick<Design, 'foundation' | 'wallHeightFt' | 'stories' | 'stairs'>): { x: number; y: number }[] => {
+  const ground = design.stories[0];
+  if (!ground) return [];
+  const clear = 0.5;
+  const rects = (design.stairs ?? []).filter((s) => s.from < 0).map((s) => stairGeometry(design, s).rect);
   const b = storyBounds(ground);
   if (!b) return [];
   const nx = Math.max(2, Math.round(b.width / 8) + 1);
@@ -107,7 +114,15 @@ export const pierPositions = (ground: Story): { x: number; y: number }[] => {
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < nz; j++) {
       if (i > 0 && i < nx - 1 && j > 0 && j < nz - 1 && (i + j) % 2) continue;
-      out.push({ x: b.minX + (b.width * i) / (nx - 1), y: b.minY + (b.depth * j) / (nz - 1) });
+      const p = { x: b.minX + (b.width * i) / (nx - 1), y: b.minY + (b.depth * j) / (nz - 1) };
+      const edge = i === 0 || i === nx - 1 || j === 0 || j === nz - 1;
+      const r = edge ? undefined : rects.find((q) => p.x > q.x - clear && p.x < q.x + q.w + clear && p.y > q.y - clear && p.y < q.y + q.h + clear);
+      if (r) {
+        const ways = [{ x: r.x - clear, y: p.y }, { x: r.x + r.w + clear, y: p.y }, { x: p.x, y: r.y - clear }, { x: p.x, y: r.y + r.h + clear }]
+          .filter((q) => q.x > b.minX + clear && q.x < b.minX + b.width - clear && q.y > b.minY + clear && q.y < b.minY + b.depth - clear);
+        ways.sort((m, n) => Math.hypot(m.x - p.x, m.y - p.y) - Math.hypot(n.x - p.x, n.y - p.y));
+        out.push(ways[0] ?? p);
+      } else out.push(p);
     }
   return out;
 };

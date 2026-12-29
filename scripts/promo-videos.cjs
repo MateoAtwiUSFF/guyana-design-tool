@@ -2,6 +2,7 @@
 // and writes the narration script timed to each one.
 // 1. npm run build && npx vite preview --port 4173
 // 2. node scripts/promo-videos.cjs <pricing|modeling|using> [out folder] [--draft] [--clean]
+//    --photo=<jpg> bounces a 3:4 portrait in over the greeting (kept out of the repo).
 //    --draft is quick and rough; --clean leaves the narration captions off.
 // Needs Playwright with Chromium, and ffmpeg.
 const fs = require('fs');
@@ -12,6 +13,7 @@ const { chromium } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:4173';
 const [which, outDir = 'promo'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const DRAFT = process.argv.includes('--draft');
+const PHOTO = (process.argv.find((a) => a.startsWith('--photo=')) || '').slice(8);
 const CLEAN = process.argv.includes('--clean');
 const FPS = DRAFT ? 6 : 30;
 const APP = { w: 390, h: 560 }; // the phone screen inside the video
@@ -28,6 +30,7 @@ body{background:radial-gradient(120% 70% at 50% 35%,#1d5788 0,#123a5c 45%,#0a223
 iframe{border:0;width:100%;height:100%;display:block;background:#f4f1ea}
 #scrim{position:absolute;inset:0 0 auto 0;height:${WIN.top + 12}px;background:linear-gradient(#0f3352 88%,#0f335200)}
 #base{position:absolute;inset:${WIN.bottom - 4}px 0 0 0;background:linear-gradient(#0c294100,#0c2941 12px,#0a2238)}
+#me{position:absolute;left:90px;top:156px;width:360px;height:480px;border-radius:26px;border:6px solid #fff;background-size:cover;background-position:center;box-shadow:0 24px 60px #000a;opacity:0;pointer-events:none}
 #say{position:absolute;left:52px;right:52px;top:${WIN.bottom + 8}px;height:142px;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:28px;line-height:1.22;letter-spacing:-.4px;color:#b4c8d9;text-wrap:balance}
 #say i{font-style:normal}#say .on{color:#ffb04a}#say .done{color:#fff}
 #cap{position:absolute;left:30px;right:30px;top:58px;height:78px;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-weight:800;font-size:34px;line-height:1.1;letter-spacing:-.8px;text-wrap:balance}
@@ -40,7 +43,7 @@ iframe{border:0;width:100%;height:100%;display:block;background:#f4f1ea}
 #end h1{position:absolute;left:30px;right:30px;top:62px;font-size:44px;line-height:1.06;letter-spacing:-1.2px;margin:0;font-weight:800;text-wrap:balance}
 #end .url{position:absolute;left:45px;width:450px;top:474px;background:#e8912d;color:#10273c;font-weight:800;font-size:32px;letter-spacing:-.6px;padding:20px 0;border-radius:18px}
 #end p{position:absolute;left:45px;right:45px;top:566px;font-size:19px;line-height:1.4;margin:0;color:#cfe0ee}
-</style><div id=phone><iframe id=app src="/"></iframe></div><div id=ring></div><div id=finger></div><div id=scrim></div><div id=base></div><div id=cap></div>
+</style><div id=phone><iframe id=app src="/"></iframe></div><div id=ring></div><div id=finger></div><div id=scrim></div><div id=base></div><div id=me></div><div id=cap></div>
 <div id=end><h1></h1><div class=pic></div><div class=url>design.guyanaframe.com</div><p>Prices are estimates, subject to contractor review.</p></div><div id=say></div>
 <script>window.draw=(s)=>{const $=(q)=>document.querySelector(q);
 $('#phone').style.transform='translate('+(${CENTER.x}-s.fx*s.z)+'px,'+(${CENTER.y}-s.fy*s.z)+'px) scale('+s.z+')';
@@ -48,6 +51,7 @@ const f=$('#finger'),r=$('#ring');f.style.opacity=s.show;f.style.transform='tran
 r.style.opacity=s.ring>=1?0:(1-s.ring)*.9;r.style.transform='translate('+s.rx+'px,'+s.ry+'px) scale('+(1+s.ring*1.7)+')';
 const c=$('#cap');if(window.lastCap!==s.cap)c.innerHTML=window.lastCap=s.cap;c.style.opacity=s.capIn;c.style.transform='translateY('+(1-s.capIn)*16+'px)';
 const y=$('#say');if(window.lastSay!==s.say)y.innerHTML=window.lastSay=s.say;[...y.querySelectorAll('i')].forEach((w,i)=>{w.className=i<s.word?'done':i===s.word?'on':''});
+const m=$('#me');m.style.opacity=s.meOn;m.style.transform='translateY('+s.meY+'px) rotate('+s.meTurn+'deg) scale('+s.meZ+')';
 const e=$('#end');e.style.opacity=s.end;if(s.end>0){e.querySelector('h1').innerHTML=s.endTitle;e.querySelector('.pic').style.backgroundImage='url('+s.endPic+')';e.querySelector('.pic').style.transform='scale('+(.94+.06*s.end)+')'}
 // Step the app's own CSS transitions by one video frame, so they play at true speed.
 for(const a of $('#app').contentDocument.getAnimations()){if(a.playState==='finished')continue;a.pause();const end=a.effect.getComputedTiming().endTime,n=(+a.currentTime||0)+s.dt;if(n>=end&&isFinite(end))a.finish();else a.currentTime=n}
@@ -66,6 +70,17 @@ function spoken(say, sec) {
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const lerp = (a, b, t) => a + (b - a) * t;
 
+/** The portrait springs up from below, settles, then drops away. */
+const GREET_SEC = 2.6;
+function greet(s, t) {
+  const gone = (t - GREET_SEC) / 0.4;
+  if (gone >= 1) { s.meOn = 0; return; }
+  const left = Math.exp(-6.5 * t) * Math.cos(11 * t); // 1 → 0, overshooting
+  s.meOn = 1;
+  s.meY = 620 * left; s.meZ = 1 - 0.45 * left; s.meTurn = -2 + 14 * left;
+  if (gone > 0) { const k = gone * gone * (2.4 * gone - 1.4); s.meY += 900 * k; s.meTurn += 10 * k; } // a small hop first
+}
+
 async function recorder(page, file) {
   const cdp = await page.context().newCDPSession(page);
   const app = page.frames().find((f) => f !== page.mainFrame());
@@ -74,7 +89,7 @@ async function recorder(page, file) {
     '-vf', 'scale=1080:1920:in_range=full:out_range=tv,format=yuv420p', '-r', '30', '-c:a', 'aac', '-movflags', '+faststart', file], { stdio: ['pipe', 'inherit', 'inherit'] });
   let frames = 0;
   // Finger position is in app pixels; the stage position follows the camera.
-  const s = { z: 0.84, fx: APP.w / 2, fy: APP.h / 2, ax: 300, ay: 760, show: 0, press: 0, ring: 1, rx: 0, ry: 0, cap: '', capIn: 0, end: 0, endTitle: '', endPic: '', say: '', word: -1, dt: 1000 / FPS };
+  const s = { z: 0.84, fx: APP.w / 2, fy: APP.h / 2, ax: 300, ay: 760, show: 0, press: 0, ring: 1, rx: 0, ry: 0, cap: '', capIn: 0, end: 0, endTitle: '', endPic: '', say: '', word: -1, meOn: 0, meY: 0, meZ: 1, meTurn: 0, dt: 1000 / FPS };
   const tweens = new Set();
   let line = { from: [], start: 0 };
   let rate = 1; // above 1 plays a scene faster
@@ -89,6 +104,7 @@ async function recorder(page, file) {
     }
     s.ring = Math.min(1, s.ring + 1 / FPS / 0.45);
     Object.assign(s, stage(s.ax, s.ay));
+    if (PHOTO) greet(s, frames / FPS);
     s.word = line.from.filter((t) => t <= frames / FPS - line.start).length - 1;
     await page.evaluate((v) => new Promise((r) => { window.draw(v); requestAnimationFrame(() => requestAnimationFrame(r)); }), s);
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 95, optimizeForSpeed: true });
@@ -330,6 +346,7 @@ const colours = async (r) => {
   await page.route(/_vercel|supabase\.co/, (r) => r.abort());
   await page.goto(`${BASE}/__stage`);
   await page.frameLocator('#app').locator('.tcard').first().waitFor();
+  if (PHOTO) await page.evaluate((u) => { document.querySelector('#me').style.backgroundImage = `url(${u})`; }, `data:image/jpeg;base64,${fs.readFileSync(PHOTO).toString('base64')}`);
   await page.waitForTimeout(800);
   const file = path.join(outDir, `${which}${CLEAN ? '-no-captions' : ''}.mp4`);
   const r = await recorder(page, file);
